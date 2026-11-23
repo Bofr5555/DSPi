@@ -17,13 +17,19 @@
 #define LOUDNESS_INTENSITY_MIN    0.0f
 #define LOUDNESS_INTENSITY_MAX  200.0f
 
-// Coefficients-only struct (state lives separately per output channel)
+// Coefficients-only struct (state lives separately per output channel).
+// A bypassed shelf (0 dB at this volume step) is encoded in the coefficients
+// instead of a bool, which padded every entry by 4 B (244 entries, 976 B;
+// RAMDIET 2026-11-24): RP2350 writes sva1 = 0 (an active shelf has
+// sva1 = 1/(1+g(g+k)) > 0), RP2040 writes a2 = LOUDNESS_BYPASS_A2 (Q28 -8.0,
+// outside the |a2| < 1 of any stable biquad).  Test with loudness_coeffs_bypassed().
 #if PICO_RP2350
 typedef struct {
-    float sva1, sva2, sva3;    // SVF integrator coefficients
+    float sva1, sva2, sva3;    // SVF integrator coefficients (sva1 == 0: bypass)
     float svm0, svm1, svm2;    // SVF output mix coefficients (shelf: general formula)
-    bool bypass;
 } LoudnessCoeffs;
+_Static_assert(sizeof(LoudnessCoeffs) == 24, "LoudnessCoeffs: 6 floats, no padding");
+static inline bool loudness_coeffs_bypassed(const LoudnessCoeffs *lc) { return lc->sva1 == 0.0f; }
 
 // Minimal SVF state for loudness filters (separate from main EQ Filter struct)
 typedef struct {
@@ -32,7 +38,10 @@ typedef struct {
 
 typedef struct { LoudnessSvfState f[LOUDNESS_BIQUAD_COUNT]; } LoudnessOutputState;
 #else
-typedef struct { int32_t b0, b1, b2, a1, a2; bool bypass; } LoudnessCoeffs;
+typedef struct { int32_t b0, b1, b2, a1, a2; } LoudnessCoeffs;   // a2 == LOUDNESS_BYPASS_A2: bypass
+#define LOUDNESS_BYPASS_A2 INT32_MIN
+_Static_assert(sizeof(LoudnessCoeffs) == 20, "LoudnessCoeffs: 5 words, no padding");
+static inline bool loudness_coeffs_bypassed(const LoudnessCoeffs *lc) { return lc->a2 == LOUDNESS_BYPASS_A2; }
 
 // Minimal DF2 state (s1/s2 only; coefficients come from the shared table)
 typedef struct {
@@ -74,7 +83,7 @@ static inline void loudness_process_output_block(const LoudnessCoeffs * __restri
     for (int j = 0; j < LOUDNESS_BIQUAD_COUNT; j++) {
         const LoudnessCoeffs *lc = &lc_arr[j];
         LoudnessSvfState *st = &st_out->f[j];
-        if (lc->bypass) { st->ic1eq = 0.0f; st->ic2eq = 0.0f; continue; }
+        if (loudness_coeffs_bypassed(lc)) { st->ic1eq = 0.0f; st->ic2eq = 0.0f; continue; }
         float ic1 = st->ic1eq, ic2 = st->ic2eq;
         for (uint32_t i = 0; i < n; i++) {
             float x = buf[i];
@@ -96,7 +105,7 @@ static inline void loudness_process_output_block(const LoudnessCoeffs * __restri
     for (int j = 0; j < LOUDNESS_BIQUAD_COUNT; j++) {
         const LoudnessCoeffs *lc = &lc_arr[j];
         LoudnessBqState *st = &st_out->f[j];
-        if (lc->bypass) { st->s1 = 0; st->s2 = 0; continue; }
+        if (loudness_coeffs_bypassed(lc)) { st->s1 = 0; st->s2 = 0; continue; }
         int32_t s1 = st->s1, s2 = st->s2;
         for (uint32_t i = 0; i < n; i++) {
             int32_t x = buf[i];

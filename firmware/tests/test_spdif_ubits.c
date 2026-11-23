@@ -24,7 +24,7 @@
 #include "../pico-extras/src/rp2_common/pico_audio_spdif_multi/include/pico/audio_spdif/sample_encoding.h"
 #include "hardware/sync.h"
 
-uint32_t spdif_lookup[256];
+uint16_t spdif_lookup[256];
 uint32_t audio_spdif_ring_consumed_frames(audio_spdif_instance_t *inst);
 
 #include "../pico-extras/src/rp2_common/pico_audio_spdif_multi/audio_spdif_ring_core.h"
@@ -61,14 +61,10 @@ static uint32_t rnd_in(uint32_t lo, uint32_t hi) { return lo + rnd() % (hi - lo 
 static void build_lookup(void) {
     for (uint i = 0; i < 256; i++) {
         uint32_t v = 0x5555;
-        uint p = 0;
         for (uint j = 0; j < 8; j++) {
-            if (i & (1u << j)) {
-                p ^= 1;
-                v |= (2u << (j * 2));
-            }
+            if (i & (1u << j)) v |= (2u << (j * 2));
         }
-        spdif_lookup[i] = v | (p << 16u);
+        spdif_lookup[i] = (uint16_t)v;
     }
 }
 

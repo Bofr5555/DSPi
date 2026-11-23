@@ -263,7 +263,7 @@ SECTIONS
         *hardware_timer/timer.c.o(.rodata.timer_hardware_alarm_claim*
             .rodata.hardware_alarm_claim_unused* .rodata.timer_hardware_alarm_claim_unused*)
         *pico_spdif_rx/spdif_rx.c.o(.rodata.spdif_rx_*_program_instructions
-            .rodata.spdif_rx_*_program)
+            .rodata.spdif_rx_*_program .rodata.program_sets)   /* program_sets: load paths only (RAMDIET) */
         *libm.a:*sf_lrint.o(.rodata.TWO23)
         /* RAMDIET 2026-11-24: panic() format strings of the RP2040-port USB
            driver (read only by panic()) */

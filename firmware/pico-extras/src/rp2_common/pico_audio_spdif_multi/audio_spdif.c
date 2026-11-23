@@ -62,8 +62,8 @@ static uint32_t spdif_ring_words_const = RING_WORDS;
 // Global shared state
 // ---------------------------------------------------------------------------
 
-// NRZI lookup table -- shared, built once
-uint32_t spdif_lookup[256];
+// BMC lookup table (sample_encoding.h) -- shared, built once
+uint16_t spdif_lookup[256];
 static bool spdif_lookup_initialized = false;
 
 // PIO program offset per PIO block -- loaded at the first setup after the
@@ -303,14 +303,10 @@ void audio_spdif_setup(audio_spdif_instance_t *inst, uint32_t sample_freq,
     if (!spdif_lookup_initialized) {
         for(uint i=0;i<256;i++) {
             uint32_t v = 0x5555;
-            uint p = 0;
             for(uint j = 0; j<8; j++) {
-                if (i & (1<<j)) {
-                    p ^= 1;
-                    v |= (2<<(j*2));
-                }
+                if (i & (1<<j)) v |= (2<<(j*2));
             }
-            spdif_lookup[i] = v | (p << 16u);
+            spdif_lookup[i] = (uint16_t)v;
         }
         spdif_lookup_initialized = true;
     }

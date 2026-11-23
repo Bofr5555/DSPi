@@ -48,19 +48,23 @@ typedef enum _spdif_rx_pio_program_id_t  {
 typedef struct _spdif_rx_pio_program_t {
     const spdif_rx_pio_program_id_t id;
     const pio_program_t* program;
-    uint offset;
     uint entry_point;
     pio_sm_config (*get_default_config)(uint);
 } spdif_rx_pio_program_t;
 
-static spdif_rx_pio_program_t program_sets[] = {
-    {SPDIF_RX_PIO_CAPTURE,           &spdif_rx_capture_program,    0, spdif_rx_capture_offset_entry_point,    spdif_rx_capture_program_get_default_config},
-    {SPDIF_RX_PIO_DECODE_44100,      &spdif_rx_44100_program,      0, spdif_rx_44100_offset_entry_point,      spdif_rx_44100_program_get_default_config},
-    {SPDIF_RX_PIO_DECODE_48000,      &spdif_rx_48000_program,      0, spdif_rx_48000_offset_entry_point,      spdif_rx_48000_program_get_default_config},
-    {SPDIF_RX_PIO_DECODE_88200,      &spdif_rx_88200_program,      0, spdif_rx_88200_offset_entry_point,      spdif_rx_88200_program_get_default_config},
-    {SPDIF_RX_PIO_DECODE_96000,      &spdif_rx_96000_program,      0, spdif_rx_96000_offset_entry_point,      spdif_rx_96000_program_get_default_config},
-    {SPDIF_RX_PIO_DECODE_192000,     &spdif_rx_192000_program,     0, spdif_rx_192000_offset_entry_point,     spdif_rx_192000_program_get_default_config}
+// const (flash): only the program load/unload paths read it.  The loaded
+// offset lives in current_pg_offset (one program is loaded at a time); it
+// used to be a per-row field that kept the whole table in .data (RAMDIET
+// 2026-11-24: 120 B of RAM -> 4 B).
+static const spdif_rx_pio_program_t program_sets[] = {
+    {SPDIF_RX_PIO_CAPTURE,           &spdif_rx_capture_program,    spdif_rx_capture_offset_entry_point,    spdif_rx_capture_program_get_default_config},
+    {SPDIF_RX_PIO_DECODE_44100,      &spdif_rx_44100_program,      spdif_rx_44100_offset_entry_point,      spdif_rx_44100_program_get_default_config},
+    {SPDIF_RX_PIO_DECODE_48000,      &spdif_rx_48000_program,      spdif_rx_48000_offset_entry_point,      spdif_rx_48000_program_get_default_config},
+    {SPDIF_RX_PIO_DECODE_88200,      &spdif_rx_88200_program,      spdif_rx_88200_offset_entry_point,      spdif_rx_88200_program_get_default_config},
+    {SPDIF_RX_PIO_DECODE_96000,      &spdif_rx_96000_program,      spdif_rx_96000_offset_entry_point,      spdif_rx_96000_program_get_default_config},
+    {SPDIF_RX_PIO_DECODE_192000,     &spdif_rx_192000_program,     spdif_rx_192000_offset_entry_point,     spdif_rx_192000_program_get_default_config}
 };
+static uint current_pg_offset;   // PIO offset of the program current_pg points at
 // The table is indexed by spdif_rx_pio_program_id_t; rows must stay in enum order.
 _Static_assert(sizeof(program_sets) / sizeof(program_sets[0]) == SPDIF_RX_PIO_DECODE_192000 + 1,
                "program_sets must have one row per spdif_rx_pio_program_id_t");
@@ -161,7 +165,7 @@ static bool stable_done = false;
 // spdif_rx_end()'s back.  Cleared by spdif_rx_start().
 static volatile bool shutting_down = false;
 static bool irq_handler_registered = false;  // DSPi patch: track our own handler registration
-static spdif_rx_pio_program_t* current_pg;
+static const spdif_rx_pio_program_t* current_pg;
 static uint32_t block_count;  // DSPi patch: unsigned; int went negative after 2^31 blocks
 // DSPi patch: seqlock-published {decoded block count, IRQ entry timestamp}
 // pair for the input servo's long-window rate measurement (odd seq = write
@@ -447,11 +451,11 @@ static void _spdif_rx_capture_start()
     // === PIO configuration ===
     pio_sm_claim(spdif_rx_pio, gcfg.pio_sm);
     current_pg = &program_sets[SPDIF_RX_PIO_CAPTURE];
-    current_pg->offset = pio_add_program(spdif_rx_pio, current_pg->program);
+    current_pg_offset = pio_add_program(spdif_rx_pio, current_pg->program);
     spdif_rx_capture_program_init(
         spdif_rx_pio,
         gcfg.pio_sm,
-        current_pg->offset,
+        current_pg_offset,
         current_pg->entry_point,
         current_pg->get_default_config,
         gcfg.data_pin
@@ -486,7 +490,7 @@ static void _spdif_rx_common_end()
     pio_sm_set_enabled(spdif_rx_pio, gcfg.pio_sm, false);
     pio_sm_clear_fifos(spdif_rx_pio, gcfg.pio_sm);
     pio_sm_drain_tx_fifo(spdif_rx_pio, gcfg.pio_sm);
-    pio_remove_program(spdif_rx_pio, current_pg->program, current_pg->offset);
+    pio_remove_program(spdif_rx_pio, current_pg->program, current_pg_offset);
     // DSPi patch: removed pio_clear_instruction_memory() — it wipes ALL programs
     // on the PIO block, destroying PDM/MCK/SPDIF-TX programs on shared PIO blocks.
     if (pio_sm_is_claimed(spdif_rx_pio, gcfg.pio_sm)) {
@@ -730,11 +734,11 @@ static void __attribute__((noinline)) _spdif_rx_decode_start(spdif_rx_samp_freq_
     // PIO start
     spdif_rx_pio_program_id_t pio_program_id = _spdif_rx_get_decode_pio_promgam_id(samp_freq);
     current_pg = &program_sets[pio_program_id];
-    current_pg->offset = pio_add_program(spdif_rx_pio, current_pg->program);
+    current_pg_offset = pio_add_program(spdif_rx_pio, current_pg->program);
     _spdif_rx_program_init(
         spdif_rx_pio,
         gcfg.pio_sm,
-        current_pg->offset,
+        current_pg_offset,
         current_pg->entry_point,
         current_pg->get_default_config,
         gcfg.data_pin,

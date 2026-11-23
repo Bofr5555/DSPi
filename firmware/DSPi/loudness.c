@@ -92,18 +92,17 @@ static void compute_shelf_coeffs(float freq, float Q, float gain_db,
                                   LoudnessCoeffs *out) {
     // Identity if no gain
     if (fabsf(gain_db) < 0.01f) {
-        out->bypass = true;
+        // Bypass marker (loudness.h): sva1 = 0 / a2 = LOUDNESS_BYPASS_A2.  The
+        // other coefficients are never read for a bypassed shelf.
 #if PICO_RP2350
         out->sva1 = 0.0f; out->sva2 = 0.0f; out->sva3 = 0.0f;
         out->svm0 = 0.0f; out->svm1 = 0.0f; out->svm2 = 0.0f;
 #else
         out->b0 = 1 << FILTER_SHIFT; out->b1 = 0; out->b2 = 0;
-        out->a1 = 0; out->a2 = 0;
+        out->a1 = 0; out->a2 = LOUDNESS_BYPASS_A2;
 #endif
         return;
     }
-
-    out->bypass = false;
 
     float A = powf(10.0f, gain_db / 40.0f);
 
