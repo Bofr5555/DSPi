@@ -356,9 +356,8 @@ bool notify_has_pending_for(NotifyConsumer c);
 void notify_reset_queue(void);
 
 // Debug / diagnostics.  notify_consumer_drops counts force-dropped entries
-// per consumer; the two legacy aggregates are kept for existing tooling.
+// per consumer (read by the host test).  The two legacy aggregates
+// notify_overflow_count / notify_drops_count had no reader and were removed.
 extern volatile uint32_t notify_consumer_drops[NOTIFY_CONSUMER_COUNT];
-extern volatile uint32_t notify_overflow_count;
-extern volatile uint32_t notify_drops_count;
 
 #endif // NOTIFY_H

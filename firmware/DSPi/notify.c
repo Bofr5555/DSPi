@@ -42,9 +42,13 @@
 #define NOTIFY_RING_SIZE      32
 #define NOTIFY_RING_MASK      (NOTIFY_RING_SIZE - 1)
 
-// Maximum PARAM_CHANGED value payload.  Covers every WireBulkParams field
-// (largest is WireChannelNames row at 32 B).  Total packet = 12 + this.
-#define NOTIFY_MAX_PAYLOAD    52
+// Maximum ring-entry payload.  The largest is an INPUT_SOURCE_NAME /
+// DEVICE_NAME event: a 1-byte index plus a 32-byte name (WIRE_NAME_LEN); the
+// largest PARAM_CHANGED value is a WireChannelNames row (32 B).  Every other
+// push carries 16 B or less.  Was 52 (RAMDIET 2026-11-24: 60 -> 40 B entries,
+// 640 B of ring).  Total wire packet = 12 + payload.
+#define NOTIFY_MAX_PAYLOAD    33
+_Static_assert(NOTIFY_MAX_PAYLOAD >= WIRE_NAME_LEN + 1, "name events need 1 + WIRE_NAME_LEN bytes");
 
 // Maximum wire-level packet size.  Must match NOTIFY_EP_MAX_PKT in
 // usb_descriptors.h.  Sized at 64 (USB 2.0 full-speed bulk cap).
@@ -54,16 +58,20 @@
 // Ring entry
 // ---------------------------------------------------------------------------
 
-typedef struct {
+// Layout note: value[] at offset 4 (word-aligned) with the two trailing bytes
+// after it.  The pahole-optimal order (value at offset 7) grew the RP2040
+// consumer's RAM code by 184 B through unaligned copies; this one is neutral.
+typedef struct __attribute__((aligned(4))) {
+    uint16_t wire_offset;   // For PARAM_CHANGED; unused for others
+    uint8_t  wire_size;     // For PARAM_CHANGED (<= NOTIFY_MAX_PAYLOAD); unused for others
     uint8_t  event_id;      // NOTIFY_EVT_*
+    uint8_t  value[NOTIFY_MAX_PAYLOAD];  // Payload (or 1-byte slot for PRESET_LOADED)
     uint8_t  source;        // ParamSource
     uint8_t  seq;           // Stamped at push for v2 events (v1 entries carry
                             // no seq and do not consume one), so every
                             // consumer can detect its own drops as a gap.
-    uint16_t wire_offset;   // For PARAM_CHANGED; unused for others
-    uint16_t wire_size;     // For PARAM_CHANGED; unused for others
-    uint8_t  value[NOTIFY_MAX_PAYLOAD];  // Payload (or 1-byte slot for PRESET_LOADED)
 } NotifyRingEntry;
+_Static_assert(sizeof(NotifyRingEntry) == 40, "NotifyRingEntry grew: the ring is 32 of these");
 
 // ---------------------------------------------------------------------------
 // State
@@ -107,8 +115,6 @@ static bool     clip_pushed_once;
 
 // Diagnostics
 volatile uint32_t notify_consumer_drops[NOTIFY_CONSUMER_COUNT];
-volatile uint32_t notify_overflow_count = 0;
-volatile uint32_t notify_drops_count = 0;
 
 // ---------------------------------------------------------------------------
 // Ring primitives (all callers hold interrupts disabled)
@@ -173,8 +179,6 @@ static void ring_push_locked(NotifyRingEntry *e) {
             notify_tails[c] = (uint8_t)(notify_tails[c] + 1) & NOTIFY_RING_MASK;
             if (observable) {
                 notify_consumer_drops[c]++;
-                notify_overflow_count++;
-                notify_drops_count++;
             }
         }
     }
@@ -200,8 +204,6 @@ void notify_init(void) {
     notify_current_source = PARAM_SRC_UNKNOWN;
     notify_bulk_depth = 0;
     notify_bulk_source = PARAM_SRC_UNKNOWN;
-    notify_overflow_count = 0;
-    notify_drops_count = 0;
     clip_pushed_once = false;
     bulk_params_collect(&param_shadow);
 }
