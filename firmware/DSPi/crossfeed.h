@@ -26,11 +26,11 @@
 
 // Configuration (persisted to flash)
 typedef struct {
+    float custom_fc;        // Custom cutoff frequency (500-2000 Hz)
+    float custom_feed_db;   // Custom feed level (0-15 dB)
     bool enabled;
     bool itd_enabled;       // Interaural time delay on/off
     uint8_t preset;         // 0-3 (CROSSFEED_PRESET_*)
-    float custom_fc;        // Custom cutoff frequency (500-2000 Hz)
-    float custom_feed_db;   // Custom feed level (0-15 dB)
     uint8_t output_pair_mask; // bit p runs crossfeed on output pair p; mono PDM sub is not a pair and is excluded
     uint32_t pair_map;        // byte p = pair p's outputs, 0 = default (2p, 2p+1); see crossfeed_map.h.
                               // Always valid + normalized; written with one 32-bit store so the

@@ -209,7 +209,9 @@ uint8_t __attribute__((aligned(4))) bulk_param_buf[WIRE_BULK_BUF_SIZE];
 // Arrays sized by NUM_INPUT_CHANNELS so adding future inputs (e.g. S/PDIF)
 // only requires changing that constant.
 volatile float global_preamp_db[NUM_INPUT_CHANNELS]      = {[0 ... NUM_INPUT_CHANNELS-1] = 0.0f};
-volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS]    = {[0 ... NUM_INPUT_CHANNELS-1] = 268435456};  // Unity = 1<<28 (Q28)
+#if !PICO_RP2350
+volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS]    = {[0 ... NUM_INPUT_CHANNELS-1] = 268435456};
+#endif  // Unity = 1<<28 (Q28)
 volatile float global_preamp_linear[NUM_INPUT_CHANNELS]   = {[0 ... NUM_INPUT_CHANNELS-1] = 1.0f};
 
 // Master volume — device-side ceiling on all output.  Applied post-output-gain,
@@ -359,7 +361,9 @@ void update_preamp(uint8_t ch, float db) {
     db = gain_db_clamp(db, PREAMP_MIN_DB, PREAMP_MAX_DB);
     global_preamp_db[ch] = db;
     float linear = powf(10.0f, db / 20.0f);
+#if !PICO_RP2350
     global_preamp_mul[ch]    = (int32_t)(linear * (float)(1 << 28));
+#endif
     global_preamp_linear[ch] = linear;
     uint16_t off = (uint16_t)(offsetof(WireBulkParams, preamp.preamp_db) + ch * sizeof(float));
     notify_param_write(off, sizeof(float), &db);

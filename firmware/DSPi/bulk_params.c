@@ -71,7 +71,9 @@ _Static_assert(sizeof(WireUpmixParams) == sizeof(UpmixConfigPacket),
 
 // External variables (defined in usb_audio.c)
 extern volatile float global_preamp_db[NUM_INPUT_CHANNELS];
+#if !PICO_RP2350
 extern volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS];
+#endif
 extern volatile float global_preamp_linear[NUM_INPUT_CHANNELS];
 extern volatile float master_volume_db;
 extern volatile float master_volume_linear;
@@ -434,7 +436,9 @@ int bulk_params_apply(const WireBulkParams *in, bool apply_pins, ParamSource src
         float linear = db_to_linear(db);
         for (int i = 0; i < NUM_INPUT_CHANNELS; i++) {
             global_preamp_db[i]      = db;
+#if !PICO_RP2350
             global_preamp_mul[i]     = (int32_t)(linear * (float)(1 << 28));
+#endif
             global_preamp_linear[i]  = linear;
         }
     }
@@ -867,7 +871,9 @@ int bulk_params_apply(const WireBulkParams *in, bool apply_pins, ParamSource src
         float db = gain_db_clamp(in->preamp.preamp_db[i], PREAMP_MIN_DB, PREAMP_MAX_DB);
         float linear = db_to_linear(db);
         global_preamp_db[i]      = db;
+#if !PICO_RP2350
         global_preamp_mul[i]     = (int32_t)(linear * (float)(1 << 28));
+#endif
         global_preamp_linear[i]  = linear;
     }
 

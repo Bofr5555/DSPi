@@ -99,20 +99,17 @@
 
 // Configuration (persisted to flash / wire, except `solo`).
 typedef struct {
+    float    low_db;
+    float    high_db;
+    float    boost_db;
+    float    top_db;
+    float    select_depth;
+    float    select_hold_ms;
+    float    ceiling_db;
+    uint16_t output_mask;
     bool     enabled;
-    float    low_db;         // 24-36 Hz band level (SUBHARM_LEVEL_MIN = off)
-    float    high_db;        // 36-56 Hz band level (SUBHARM_LEVEL_MIN = off)
-    float    boost_db;       // LF boost bell gain (0 = off)
-    uint16_t output_mask;    // bit k = process output channel k
-    float    top_db;         // 56-80 Hz band level (SUBHARM_LEVEL_MIN = off)
-    uint8_t  select_mode;    // SUBHARM_SELECT_*
-    float    select_depth;   // 0..100 %: how far the selected-off material is gated
-    float    select_hold_ms; // percussive burst length / sustained onset delay
-    float    ceiling_db;     // sub ceiling in dBFS; 0 = off
-    bool     link_pairs;     // synthesize each S/PDIF pair from its mono sum
-    // Monitoring only: masked outputs carry just the synthesized sub.  Runtime
-    // state, never written to a preset slot or the bulk wire format, so no
-    // saved configuration can boot with the program signal removed.
+    uint8_t  select_mode;
+    bool     link_pairs;
     bool     solo;
 } SubharmConfig;
 

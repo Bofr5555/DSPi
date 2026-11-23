@@ -28,7 +28,9 @@ extern volatile bool bypass_master_eq;
 // Per-input-channel preamp gain (indexed by input channel: 0=USB L, 1=USB R,
 // 2..7 = extra channels in RP2350 8-channel USB mode)
 extern volatile float global_preamp_db[NUM_INPUT_CHANNELS];
+#if !PICO_RP2350
 extern volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS];
+#endif
 extern volatile float global_preamp_linear[NUM_INPUT_CHANNELS];
 
 // Active USB input channel count: 2 (stereo alts 1/2) or 4/6/8

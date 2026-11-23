@@ -67,9 +67,9 @@ bool xover_filter_meta(uint8_t type, XoverFilterMeta *out);
 #define MAX_XOVER_BAND_SECTIONS 4
 
 typedef struct {
-    Filter   sections[MAX_XOVER_BAND_SECTIONS];
     uint8_t  num_sections;
     bool     bypass;         // True ⇒ skip entire band (whole-cascade bypass)
+    Filter   sections[MAX_XOVER_BAND_SECTIONS];
 } XoverFilter;
 
 // xover_recipes mirrors filter_recipes (EqParamPacket, channel-indexed; Q and

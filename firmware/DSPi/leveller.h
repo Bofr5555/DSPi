@@ -77,14 +77,14 @@ _Static_assert(LEVELLER_LOOKAHEAD_SAMPLES % LEVELLER_LIM_BLOCK == 0,
 // ---------------------------------------------------------------------------
 
 typedef struct {
+    float   amount;
+    float   max_gain_db;
+    float   gate_threshold_db;
     bool    enabled;
-    float   amount;          // 0.0 - 100.0 (compression strength %)
-    uint8_t speed;           // LEVELLER_SPEED_SLOW/MEDIUM/FAST
-    float   max_gain_db;     // 0.0 - 35.0 dB (max boost for quiet content)
-    bool    lookahead;       // Enable 5ms lookahead delay
-    float   gate_threshold_db; // -96.0 - 0.0 dBFS (silence gate level)
-    uint8_t detector_mask;   // Bit k: input channel k feeds the detector
-    uint8_t apply_mask;      // Bit k: gain is applied to input channel k
+    uint8_t speed;
+    bool    lookahead;
+    uint8_t detector_mask;
+    uint8_t apply_mask;
 } LevellerConfig;
 
 // Factory defaults
@@ -140,12 +140,8 @@ typedef struct {
     float gain_prev_linear;  // Previous block's gain (for interpolation)
 
     // Per-input lookahead rings (always allocated, only used when enabled)
-    float lookahead_buf[NUM_INPUT_CHANNELS][LEVELLER_LOOKAHEAD_SAMPLES];
     uint32_t la_write_idx;
 
-    // Active-input count seen last block; rings of newly activated inputs
-    // are cleared so stale samples never reach the matrix.
-    uint8_t active_prev;
 
     // Safety limiter: gain caps (max boost keeping peaks under the ceiling).
     // lim_cap[b] covers ring block b, so the ramp can meet it before it plays.
@@ -158,6 +154,8 @@ typedef struct {
     uint16_t lim_hold;
     uint16_t lim_app_prev;   // Apply set (+0x100 lookahead) the caps measured
     uint8_t lim_pos;         // Sample position inside the limiter block
+    uint8_t active_prev;
+    float lookahead_buf[NUM_INPUT_CHANNELS][LEVELLER_LOOKAHEAD_SAMPLES];
 } LevellerState;
 
 #else  // RP2040
@@ -172,10 +170,8 @@ typedef struct {
     int32_t gain_prev_q28;   // Previous block's Q28 gain (for interpolation)
 
     // Per-input lookahead rings (Q28)
-    int32_t lookahead_buf[NUM_INPUT_CHANNELS][LEVELLER_LOOKAHEAD_SAMPLES];
     uint32_t la_write_idx;
 
-    uint8_t active_prev;    // Unused on RP2040 (input count fixed at 2)
 
     // Safety limiter, Q28 gains (see the RP2350 struct)
     int32_t lim_cap[LEVELLER_LIM_BLOCKS];
@@ -187,6 +183,8 @@ typedef struct {
     uint16_t lim_hold;
     uint16_t lim_app_prev;
     uint8_t lim_pos;
+    uint8_t active_prev;
+    int32_t lookahead_buf[NUM_INPUT_CHANNELS][LEVELLER_LOOKAHEAD_SAMPLES];
 } LevellerState;
 
 #endif

@@ -50,7 +50,6 @@ typedef struct {
 } LimiterCoeffs;
 
 typedef struct {
-    lm_sample_t ring[LIMITER_DELAY];
     lm_gain_t   p;          // running peak of the input block in progress
     lm_gain_t   h_prev;     // hard target of the last completed block
     lm_gain_t   env;        // this output's own envelope (before linking)
@@ -66,6 +65,7 @@ typedef struct {
 #endif
     bool        ring_dirty; // ring may hold non-zero samples
     bool        gain_active; // limiting, or draining back to unity after leaving
+    lm_sample_t ring[LIMITER_DELAY];
 } LimiterOutputState;
 
 // Written by Core 0 before the Core 1 dispatch; the dispatch __dmb publishes it.

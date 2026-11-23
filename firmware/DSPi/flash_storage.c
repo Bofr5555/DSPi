@@ -1667,7 +1667,9 @@ _Static_assert(sizeof(PresetSlot) <= SLOT_BYTES,
 // ============================================================================
 
 extern volatile float global_preamp_db[NUM_INPUT_CHANNELS];
+#if !PICO_RP2350
 extern volatile int32_t global_preamp_mul[NUM_INPUT_CHANNELS];
+#endif
 extern volatile float global_preamp_linear[NUM_INPUT_CHANNELS];
 extern volatile float master_volume_db;
 extern volatile float master_volume_linear;
@@ -4207,7 +4209,9 @@ static void apply_slot_to_live(const PresetSlot *slot) {
         float db = gain_db_clamp(slot->preamp_db_per_ch[i], PREAMP_MIN_DB, PREAMP_MAX_DB);
         global_preamp_db[i] = db;
         float linear = db_to_linear(db);
+#if !PICO_RP2350
         global_preamp_mul[i] = (int32_t)(linear * (float)(1 << 28));
+#endif
         global_preamp_linear[i] = linear;
     }
 
@@ -5270,7 +5274,9 @@ static void apply_factory_defaults(void) {
     // Preamp — reset all input channels to unity
     for (int i = 0; i < NUM_INPUT_CHANNELS; i++) {
         global_preamp_db[i]      = 0.0f;
+#if !PICO_RP2350
         global_preamp_mul[i]     = (1 << 28);
+#endif
         global_preamp_linear[i]  = 1.0f;
     }
 

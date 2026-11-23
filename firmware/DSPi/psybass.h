@@ -59,13 +59,13 @@
 
 // Configuration (persisted to flash / wire)
 typedef struct {
-    bool enabled;
     float cutoff_hz;        // speaker LF limit; harmonics generated from below it
     float harmonics_db;     // generated-harmonics mix level
     float drive_db;         // odd-path clipper drive
     float character_pct;    // even<->odd harmonic blend
     float original_db;      // original low-band level (0 = untouched)
     uint16_t output_mask;   // bit k = process output channel k
+    bool enabled;
 } PsybassConfig;
 
 // Coefficients-only struct (state lives separately per output channel)

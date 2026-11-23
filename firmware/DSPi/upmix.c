@@ -75,11 +75,11 @@ typedef struct {
     // Surround conditioning
     float shp_ic1[2], shp_ic2[2];  // HP SVF integrators
     float slp_ic1[2], slp_ic2[2];  // LP SVF integrators
-    float haas[2][UPMIX_HAAS_RING];
-    float ap[2][UPMIX_AP_RING];
     uint32_t widx;                 // shared ring write index
     bool sur_active;               // surround engine ran last packet
     volatile bool running;
+    float haas[2][UPMIX_HAAS_RING];
+    float ap[2][UPMIX_AP_RING];
 } UpmixState;
 
 static UpmixState um;
