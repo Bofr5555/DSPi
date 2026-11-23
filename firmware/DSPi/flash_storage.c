@@ -1881,12 +1881,20 @@ static float db_to_linear(float db) {
 // LOW-LEVEL FLASH HELPERS
 // ============================================================================
 
-// Page-aligned staging buffer for every flash record, sized for the largest
-// (a preset slot).  preset_save() builds its slot here in place.
+// Staging buffer for every flash record, sized for the largest record
+// rounded up to a flash page (a preset slot: 6,656 B on RP2350; the directory,
+// 3,584 B, on RP2040), not for the slot's whole sector allocation: the erase
+// still covers whole sectors and bytes past the programmed pages stay 0xFF,
+// so the flash image is unchanged.  No 256-byte data alignment is needed by
+// the ROM programmer (only offset and count are page-aligned); the old
+// aligned(256) cost 0..252 B of .bss padding.  preset_save() builds its slot
+// here in place.
+#define STAGE_MAX_REC  (sizeof(PresetSlot) > sizeof(PresetDirectory) ? sizeof(PresetSlot) : sizeof(PresetDirectory))
+#define STAGE_BYTES    ((STAGE_MAX_REC + FLASH_PAGE_SIZE - 1) & ~(size_t)(FLASH_PAGE_SIZE - 1))
 static union {
     PresetSlot slot;
-    uint8_t    bytes[SLOT_BYTES];
-} __attribute__((aligned(256))) flash_stage;
+    uint8_t    bytes[STAGE_BYTES];
+} __attribute__((aligned(4))) flash_stage;
 
 // Erase the sector(s) covering the first `len` bytes of flash_stage and
 // program them.  `offset` is the byte offset from the start of flash (not
