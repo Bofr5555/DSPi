@@ -1240,8 +1240,7 @@ Single instruction: `out pins, 1` — shifts 1 bit from OSR to GPIO pin.
 
 Ring buffer of 256 entries:
 ```c
-typedef struct { int32_t sample; bool reset; } pdm_msg_t;
-volatile pdm_msg_t pdm_ring[256];
+volatile int32_t pdm_ring[256];   // plain samples (the unused reset flag was dropped 2026-11-24: 1 KB)
 ```
 
 Core 0 pushes Q28 samples; Core 1 pops, runs sigma-delta, writes DMA buffer. `__sev()` wakeups for low-latency handoff.

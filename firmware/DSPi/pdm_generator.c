@@ -27,13 +27,12 @@
 // DATA STRUCTURES
 // ----------------------------------------------------------------------------
 
-typedef struct {
-    int32_t sample;
-    bool reset;
-} pdm_msg_t;
-
+// Core 0 -> core 1 sample queue.  Plain int32 entries: the old
+// {sample, reset} message doubled the ring to 2 KB for a reset flag nothing
+// read (both pushers pass false).  A 32-bit store is also atomic, which the
+// 8-byte struct copy was not.
 #define RING_SIZE 256
-static volatile pdm_msg_t pdm_ring[RING_SIZE];
+static volatile int32_t pdm_ring[RING_SIZE];
 static volatile uint8_t pdm_head = 0;
 static volatile uint8_t pdm_tail = 0;
 
@@ -277,10 +276,8 @@ bool __not_in_flash_func(pdm_queue_is_draining)(void) {
 void __not_in_flash_func(pdm_push_sample)(int32_t sample, bool reset) {
     uint8_t next_head = pdm_head + 1;
     if (next_head != pdm_tail) {
-        pdm_msg_t msg;
-        msg.sample = sample;
-        msg.reset = reset;
-        pdm_ring[pdm_head] = msg;
+        (void)reset;   // kept in the signature; no reader
+        pdm_ring[pdm_head] = sample;
         pdm_head = next_head;
         __sev();
     } else {
@@ -402,9 +399,8 @@ static void __not_in_flash_func(pdm_processing_loop)() {
         bool have_sample = (pdm_head != pdm_tail);
 
         if (have_sample) {
-            pdm_msg_t msg = pdm_ring[pdm_tail];
+            sample_value = pdm_ring[pdm_tail];
             pdm_tail++;
-            sample_value = msg.sample;
         } else if (delta < TARGET_LEAD) {
             pdm_ring_underruns++;
             sample_value = 0;
@@ -422,9 +418,8 @@ static void __not_in_flash_func(pdm_processing_loop)() {
             }
 
             if (pdm_head != pdm_tail) {
-                pdm_msg_t msg = pdm_ring[pdm_tail];
+                sample_value = pdm_ring[pdm_tail];
                 pdm_tail++;
-                sample_value = msg.sample;
             } else {
                 sample_value = 0;
             }
