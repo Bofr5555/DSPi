@@ -27,6 +27,25 @@ extern "C" {
 
 #define CFG_TUD_ENDPOINT0_SIZE  64
 
+// usbd's per-interface and per-endpoint maps (itf2drv, ep2drv, ep_status) are
+// sized to the descriptors instead of TinyUSB's default 16 (RAMDIET
+// 2026-11-24: _usbd_dev 84 -> 29/23 B plus smaller tud_task loops).
+// usb_descriptors.c static-asserts ITF_NUM_TOTAL and every endpoint number
+// against these, because process_set_config() indexes itf2drv unchecked.
+// Note TinyUSB's own spelling: CFG_TUD_ENDPPOINT_MAX.
+#ifdef DSPI_LOOPBACK
+#define DSPI_TUD_ITF_BASE 5
+#else
+#define DSPI_TUD_ITF_BASE 3
+#endif
+#ifdef DSPI_USB_MIDI
+#define CFG_TUD_INTERFACE_MAX   (DSPI_TUD_ITF_BASE + 2)
+#define CFG_TUD_ENDPPOINT_MAX   5
+#else
+#define CFG_TUD_INTERFACE_MAX   DSPI_TUD_ITF_BASE
+#define CFG_TUD_ENDPPOINT_MAX   4
+#endif
+
 // No built-in classes are used in Phase 1.
 // The UAC1 audio function is handled by a custom class driver registered via
 // usbd_app_driver_get_cb() (see usb_audio.c).

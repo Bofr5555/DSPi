@@ -846,3 +846,13 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     string_response[0] = (TUSB_DESC_STRING << 8) | (uint8_t)(2 * len + 2);
     return string_response;
 }
+
+// usbd's interface / endpoint maps are sized in tusb_config.h; TinyUSB indexes
+// itf2drv[] by the descriptor's interface number without a bound check.
+_Static_assert(ITF_NUM_TOTAL <= CFG_TUD_INTERFACE_MAX, "CFG_TUD_INTERFACE_MAX too small for the descriptors");
+_Static_assert((AUDIO_OUT_ENDPOINT & 0x0F) < CFG_TUD_ENDPPOINT_MAX && (AUDIO_IN_ENDPOINT & 0x0F) < CFG_TUD_ENDPPOINT_MAX &&
+               (NOTIFY_IN_ENDPOINT & 0x0F) < CFG_TUD_ENDPPOINT_MAX, "CFG_TUD_ENDPPOINT_MAX too small for the descriptors");
+#ifdef DSPI_USB_MIDI
+_Static_assert((MIDI_OUT_ENDPOINT & 0x0F) < CFG_TUD_ENDPPOINT_MAX && (MIDI_IN_ENDPOINT & 0x0F) < CFG_TUD_ENDPPOINT_MAX,
+               "CFG_TUD_ENDPPOINT_MAX too small for the MIDI endpoints");
+#endif

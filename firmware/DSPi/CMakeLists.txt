@@ -2,6 +2,12 @@ PROJECT(DSPi)
 
 add_compile_options(-fcommon)
 add_compile_options(-O2)
+# Nothing reads errno.  With math-errno on, GCC follows every inlined vsqrt.f32
+# with a call to newlib's sqrtf for the x < 0 EDOM case, which drags in
+# __errno, _impure_data (320 B .data) and the stdio __sf table (312 B .bss)
+# on RP2350 (upmix.c, subharm.c; RAMDIET 2026-11-24).  check_ram_placement.py
+# fails if either symbol reappears.
+add_compile_options(-fno-math-errno)
 
 # Use -O3 for DSP-critical files
 set_source_files_properties(
@@ -435,6 +441,21 @@ target_compile_definitions(DSPi PRIVATE
     # RP2040 mem_ops ROM shims (memset/memcpy wraps) go to RAM; called from core 1
     # and per-block paths. No effect on RP2350 (compiler mem ops; see linker script).
     PICO_MEM_IN_RAM=1
+    # RAMDIET 2026-11-24.  No allocator is linked (malloc/calloc/realloc/free/
+    # _sbrk are absent from every image), so the crt0 .heap spacer is only a
+    # 2 KB reservation; _sbrk would still grow into the gap below .slot_rings
+    # (__StackLimit) if anything ever allocated.
+    PICO_HEAP_SIZE=0
+    # Alarm pool entries 16 -> 8 (24 B each).  The only users are the S/PDIF RX
+    # block timeout (one live alarm, cancelled and re-armed per block from the
+    # DMA ISR; a cancelled entry is reclaimed in the timer IRQ) and
+    # best_effort_wfe_or_timeout (one per core): peak about 5.  Below 8 the
+    # S/PDIF RX timeout could be lost silently (alarm_pool_add_alarm_at = -1).
+    PICO_TIME_DEFAULT_ALARM_POOL_MAX_TIMERS=8
+    # Shared IRQ handler slots 4 -> 3 (12 B of RAM code each).  Exactly two are
+    # installed: the USB controller (dcd_init) and the S/PDIF RX DMA IRQ; a
+    # fourth install would hard_assert at init, loudly.
+    PICO_MAX_SHARED_IRQ_HANDLERS=3
 )
 
 target_link_libraries(DSPi

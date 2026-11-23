@@ -625,6 +625,14 @@ def check_elf(elf, baseline):
     else:
         lines.append("  baseline unavailable for platform %s" % platform)
 
+    # newlib's reent block and stdio table only appear when some math call
+    # keeps errno alive (sqrtf with -fmath-errno did, 636 B); the DSPi build
+    # has -fno-math-errno and nothing reads errno.
+    for stray in ("_impure_data", "__sf"):
+        if stray in sym_addr:
+            lines.append("  FAIL  %s is linked (newlib errno path pulled back in; see -fno-math-errno in DSPi/CMakeLists.txt)" % stray)
+            fails += 1
+
     budget = DATA_BUDGET[platform]
     if data > budget:
         lines.append("  FAIL  .data %d exceeds budget %d" % (data, budget))
