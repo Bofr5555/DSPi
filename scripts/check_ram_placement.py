@@ -38,6 +38,19 @@ WHITELIST = {
     "panic", "panic_unsupported", "__assert_func", "hard_assert",
     "assert_failed", "isr_hardfault", "__wrap_printf", "weak_raw_printf",
     "stdio_flush", "hard_assertion_failure",
+    # RAMDIET 2026-11-24, cold code moved to flash (memmap_dspi_*_xip.ld):
+    # the spdif_rx relock / capture path, reached from the RX DMA ISR only
+    # after signal loss, and the TinyUSB control-transfer / bus-event path,
+    # reached from tud_task_ext on SETUP, bus reset and SET_CONFIGURATION.
+    "_spdif_rx_common_end", "_spdif_rx_decode_timeout.part.0",
+    "_spdif_rx_analyze_capture", "_spdif_rx_decode_start",
+    "_spdif_rx_capture_retry", "_spdif_rx_capture_retry.part.0",
+    "_spdif_rx_capture_timeout", "_spdif_rx_decode_timeout",
+    "usbd_control_xfer_cb", "usbd_control_reset", "usbd_control_set_request",
+    "usbd_control_set_complete_callback", "tud_control_xfer", "tud_control_status",
+    "configuration_reset", "tu_edpt_bind_driver", "dcd_set_address",
+    "dcd_sof_enable", "dcd_edpt0_status_complete", "dcd_edpt_stall",
+    "dcd_edpt_clear_stall",
 }
 
 # ---------------------------------------------------------------------------
@@ -58,7 +71,7 @@ COMMON = [
     ("usb_audio_drain_ring", False),
     ("usb_audio_flush_ring", False),
     ("spdif_input_poll", False),
-    ("spdif_input_update_clock_servo", False),
+    # spdif_input_update_clock_servo: main-loop servo (75 ms tick), flash since RAMDIET 2026-11-24
     ("i2s_input_poll", False),
     ("pdm_core1_entry", False),
     ("pdm_processing_loop", True),
@@ -85,7 +98,7 @@ COMMON = [
     ("output_rings_write_block", True),
     ("output_rings_idle_pump", False),
     ("output_rings_stamp_silence_ahead", False),
-    ("output_rings_stall_nvic_mask", False),
+    # output_rings_stall_nvic_mask: runs before XIP goes down (blackout_begin), flash since RAMDIET
     ("output_rings_stall_irq", False),
     # Words a DMA reads while XIP is down; a flash-resident one stalls the DMA.
     ("slot_ring_store", False),
@@ -123,7 +136,7 @@ COMMON = [
     ("__wrap_log10f", False),
     ("dsp_process_channel_block", False),
     ("xover_process_channel_block", False),
-    ("crossfeed_process_pair_block", False),
+    ("crossfeed_process_pair_block", True),   # own section (RAMDIET): gc'd when inlined everywhere
     ("crossfeed_process_pairs", False),
     ("tube_process_output_block", False),
     ("limiter_packet_begin", False),
@@ -132,7 +145,7 @@ COMMON = [
     ("limiter_reset_all", False),
     ("leveller_process_block", False),
     ("update_buffer_watermarks", True),
-    ("get_slot_consumer_fill", False),
+    ("get_slot_consumer_fill", True),   # own section (RAMDIET): gc'd when inlined everywhere
     # Signal generator: siggen_render runs in the block pipeline; the synth
     # helpers below are file-static and may be inlined (static_ok).
     ("siggen_render", False),
@@ -167,7 +180,7 @@ COMMON = [
 ]
 
 RP2350_EXTRA = [
-    ("__wrap_expf", True),
+    # __wrap_expf: flash-only callers (coefficient math), moved to flash (RAMDIET 2026-11-24)
     ("__wrap_logf", True),
     # RP2350-only: QMI clkdiv helper.  (The per-sample dsp_process_channel()
     # was removed 2026-11-24, RAMDIET: it had no caller; the block kernel
@@ -178,7 +191,7 @@ RP2350_EXTRA = [
     # Compiler/newlib mem ops; kept in RAM by the linker script exclusions.
     ("memset", False),
     ("memcpy", False),
-    ("memmove", False),
+    # memmove: flash-only callers, moved to flash (RAMDIET 2026-11-24)
     ("adat_ring_base_holder", False),
     # ADAT keep-alive and skip mirror run from ring admission and the stall alarm.
     ("adat_output_keepalive", False),
@@ -188,7 +201,7 @@ RP2350_EXTRA = [
     # the decode service, the delivery, the decoder's steady state and the
     # M33 assembly.  Its cold paths are whitelisted below (ALINK_COLD).
     ("alink_input_decode_service", True),
-    ("alink_input_update_clock_servo", True),
+    # alink_input_update_clock_servo: main-loop servo (75 ms tick), flash since RAMDIET
     ("deliver", True),
     ("alink_fast_run", True),
     ("lf_clean_asm", True),

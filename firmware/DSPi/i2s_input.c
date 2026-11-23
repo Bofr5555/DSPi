@@ -1046,7 +1046,7 @@ bool i2s_slave_check_rate_change(void) {
     return false;
 }
 
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 void i2s_slave_update_clock_servo(void) {
     if (i2s_slave_state != I2S_SLAVE_LOCKED) return;
 

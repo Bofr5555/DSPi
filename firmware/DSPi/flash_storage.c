@@ -1810,9 +1810,11 @@ static uint32_t flash_blackout_saved_iser1 = 0;
 static uint32_t flash_blackout_primask = 0;
 static bool     flash_blackout_used_primask = false;
 
-// RAM-resident: they bracket calls that quiesce XIP, and keeping them out of
-// flash removes any question about the return path.
-static void __no_inline_not_in_flash_func(flash_irq_blackout_begin)(void) {
+// Flash-resident (RAMDIET 2026-11-24): they bracket the calls that quiesce
+// XIP but run with XIP up both times (before dspi_flash_range_erase, after
+// dspi_flash_range_program), so no RAM placement is needed; the RAM-resident
+// part is dspi_flash_range_* itself (flash_clkdiv.c).
+static void __noinline flash_irq_blackout_begin(void) {
     if (__get_current_exception() != 0) {
         flash_blackout_used_primask = true;
         flash_blackout_primask = save_and_disable_interrupts();
@@ -1830,7 +1832,7 @@ static void __no_inline_not_in_flash_func(flash_irq_blackout_begin)(void) {
     __isb();
 }
 
-static void __no_inline_not_in_flash_func(flash_irq_blackout_end)(void) {
+static void __noinline flash_irq_blackout_end(void) {
     if (flash_blackout_used_primask) {
         flash_blackout_used_primask = false;
         restore_interrupts(flash_blackout_primask);

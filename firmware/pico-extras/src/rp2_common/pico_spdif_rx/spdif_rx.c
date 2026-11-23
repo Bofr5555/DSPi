@@ -554,7 +554,7 @@ static int _spdif_count_leading_zeros(uint32_t v)
     return v == 0 ? 32 : __builtin_clz(v);
 }
 
-static int _spdif_rx_analyze_capture(spdif_rx_samp_freq_t* samp_freq, bool* inverted)
+static int __attribute__((noinline)) _spdif_rx_analyze_capture(spdif_rx_samp_freq_t* samp_freq, bool* inverted)
 {
     // sampled data analysis to calculate min_edge_interval, max_edge_interval for both 0 and 1
     int edge_pos[2] = {0, 0}; // unknown
@@ -655,7 +655,7 @@ static int64_t _spdif_rx_decode_timeout(alarm_id_t id, void* user_data)
     return 0;
 }
 
-static void _spdif_rx_decode_start(spdif_rx_samp_freq_t samp_freq, bool inverted)
+static void __attribute__((noinline)) _spdif_rx_decode_start(spdif_rx_samp_freq_t samp_freq, bool inverted)
 {
     stable_done = false;
     buff_wr_pre_ptr = 0;

@@ -1028,7 +1028,7 @@ static CPATH void lf_clean_fixed(alink_fast_t *f) {
     clean_commit(f, done, flo, sf_count, prev_hdr);
 }
 
-#if ALINK_FAST_M33
+#if ALINK_FAST_M33 && DSPI_ALINK_DECODE_CORE1   // only alink_input.c's Core 1 decode calls these (RAMDIET)
 ALINK_FAST_HOT unsigned alink_fast_run_clean(alink_fast_t *f, uint64_t avail_bits) {
     atomic_signal_fence(memory_order_seq_cst);
     f->avail64 = avail_bits;

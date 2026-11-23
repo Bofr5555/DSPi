@@ -149,9 +149,9 @@ void crossfeed_apply_config(const CrossfeedConfig *config, float sample_rate) {
 }
 
 #if PICO_RP2350
-// RP2350 Float processing
-DSP_TIME_CRITICAL
-void crossfeed_process_pair_block(const CrossfeedCoeffs *coeffs, CrossfeedPairState *st,
+// RP2350 Float processing.  Own .time_critical.* section (RAMDIET): inlined
+// into crossfeed_process_pairs here, so the out-of-line copy is gc'd.
+void __attribute__((section(".time_critical.crossfeed_process_pair_block"))) crossfeed_process_pair_block(const CrossfeedCoeffs *coeffs, CrossfeedPairState *st,
                                   float *left, float *right, uint32_t n) {
     // Load shared coefficients and per-pair state into locals once.
     const float lp_a0 = coeffs->lp_a0, lp_b1 = coeffs->lp_b1, ap_a = coeffs->ap_a;
@@ -193,8 +193,7 @@ void crossfeed_process_pair_block(const CrossfeedCoeffs *coeffs, CrossfeedPairSt
 
 #else
 // RP2040 Fixed-point processing (Q28)
-DSP_TIME_CRITICAL
-void crossfeed_process_pair_block(const CrossfeedCoeffs *coeffs, CrossfeedPairState *st,
+void __attribute__((section(".time_critical.crossfeed_process_pair_block"))) crossfeed_process_pair_block(const CrossfeedCoeffs *coeffs, CrossfeedPairState *st,
                                   int32_t *left, int32_t *right, uint32_t n) {
     // Load shared coefficients and per-pair state into locals once.
     const int32_t lp_a0 = coeffs->lp_a0, lp_b1 = coeffs->lp_b1, ap_a = coeffs->ap_a;

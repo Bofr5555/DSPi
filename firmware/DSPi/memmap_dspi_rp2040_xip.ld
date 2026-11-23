@@ -122,6 +122,55 @@ SECTIONS
             .text.spdif_rx_set_callback_on_stable
             .text.spdif_rx_set_callback_on_lost_stable
             .text.spdif_rx_get_c_bits .text.spdif_rx_get_parity_err_count)
+        /* RAMDIET 2026-11-24 (cold code the pull list dragged into RAM):
+           - TinyUSB control-transfer / bus-event path: usbd_control.c,
+             configuration_reset, tu_edpt_bind_driver and the dcd_rp2040 EP0 /
+             stall / address helpers run only from tud_task on SETUP, bus
+             reset and SET_CONFIGURATION (control requests; the vendor and
+             descriptor callbacks are flash already).  The per-packet path
+             (usbd_edpt_xfer, dcd_edpt_xfer, hw_endpoint_xfer_start,
+             tu_fifo_read) stays in RAM.
+           - spdif_rx relock / capture path: the alarm callbacks, the capture
+             analysis and decode start (noinline'd out of the DMA ISR; they
+             run once per capture after signal loss and already call
+             pio/dma/gpio/irq through flash veneers), teardown, and two
+             getters only status code reads.
+           - alarm_pool_get_default (spdif_input_start), sleep_until_callback
+             (a mutex wait), the I2C slave IRQ dispatcher (it hands every
+             event to the flash-resident i2c_ctrl_slave_handler, like the
+             UART IRQ) and memmove (no RAM caller). */
+        *tinyusb/src/device/usbd_control.c.o(.text*)
+        *tinyusb/src/device/usbd.c.o(.text.configuration_reset)
+        *tinyusb/src/tusb.c.o(.text.tu_edpt_bind_driver)
+        *tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040.c.o(.text.dcd_set_address
+            .text.dcd_sof_enable .text.dcd_edpt0_status_complete
+            .text.dcd_edpt_stall .text.dcd_edpt_clear_stall)
+        *pico_spdif_rx/spdif_rx.c.o(.text._spdif_rx_capture_retry*
+            .text._spdif_rx_capture_timeout .text._spdif_rx_decode_timeout*
+            .text._spdif_rx_common_end .text.spdif_rx_get_fifo_count
+            .text.spdif_rx_get_samp_freq_actual
+            .text._spdif_rx_analyze_capture* .text._spdif_rx_decode_start*)
+        *pico_time/time.c.o(.text.alarm_pool_get_default .text.sleep_until_callback)
+        *pico_i2c_slave/i2c_slave.c.o(.time_critical.i2c_slave_irq_handler)
+        *libc.a:*lib_a-memmove.o(.text*)
+        *libg.a:*lib_a-memmove.o(.text*)
+        *libc.a:*libc_a-memmove.o(.text*)
+        *libg.a:*libc_a-memmove.o(.text*)
+        /* RAMDIET 2026-11-24: RP2040 ROM-table shims with flash-only callers
+           (coefficient design, apply_config, siggen, status): tanf/cosf/sinf/
+           sqrtf and their remainder helpers, fcmpun, f2ulz, the double
+           conversions/compares, ctz/popcount.  The arithmetic/exp/log double
+           chain stays: the leveller's per-block powf reaches it. */
+        *pico_float/float_aeabi_rp2040.S.o(.time_critical.__wrap_tanf
+            .time_critical.__wrap_cosf .time_critical.__wrap_sinf .time_critical.__wrap_sqrtf
+            .time_critical.__wrap___aeabi_fcmpun .time_critical.__wrap___aeabi_f2ulz)
+        *pico_double/double_aeabi_rp2040.S.o(.time_critical.__wrap___aeabi_d2iz
+            .time_critical.__wrap___aeabi_i2d .time_critical.__wrap___aeabi_d2uiz
+            .time_critical.__wrap___aeabi_ul2d .time_critical.__wrap___aeabi_d2ulz
+            .time_critical.__wrap___aeabi_dcmpeq .time_critical.__wrap___aeabi_dcmple
+            .time_critical.__wrap___aeabi_dcmpge .time_critical.__wrap___aeabi_dcmpgt)
+        *pico_bit_ops/bit_ops_aeabi.S.o(.time_critical.ctzsi .time_critical.popcountsi)
+        *pico_float/float_math.c.o(.text.__wrap_remainderf .text.__wrap_remquof .text.frem_0)
         /* Math helpers that PICO_FLOAT_IN_RAM / PICO_DOUBLE_IN_RAM (or the
            whole-archive libgcc/libm RAM placement) put in RAM although no
            RAM-resident code calls them: int64<->double conversions, tanf,
@@ -207,6 +256,10 @@ SECTIONS
         *pico_spdif_rx/spdif_rx.c.o(.rodata.spdif_rx_*_program_instructions
             .rodata.spdif_rx_*_program)
         *libm.a:*sf_lrint.o(.rodata.TWO23)
+        /* RAMDIET 2026-11-24: panic() format strings of the RP2040-port USB
+           driver (read only by panic()) */
+        *tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040.c.o(.rodata.str1*)
+        *tinyusb/src/portable/raspberrypi/rp2040/rp2040_usb.c.o(.rodata.str1*)
         /* DSPi: same exclusions as .text above, plus spdif_rx rodata (the
            sample-rate tables are read per block inside the RX DMA ISR). */
         *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:

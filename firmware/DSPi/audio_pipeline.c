@@ -1679,8 +1679,7 @@ void output_rings_stall_init(void) {
     hw_set_bits(&PICO_DEFAULT_TIMER_INSTANCE()->inte, 1u << stall_alarm);
 }
 
-// Called from the RAM-resident flash blackout.
-DSP_TIME_CRITICAL
+// Called from the flash blackout bracket (before XIP goes down).
 uint32_t output_rings_stall_nvic_mask(void) {
     return (stall_alarm < 0) ? 0u : (1u << stall_irq);
 }
@@ -1815,8 +1814,9 @@ void get_slot_consumer_stats(uint slot, uint *cons_free, uint *cons_prepared, ui
     }
 }
 
-DSP_TIME_CRITICAL
-uint get_slot_consumer_fill(uint slot) {
+// Own .time_critical.* section (RAMDIET): the only out-of-line caller is the
+// DSPI_CLOCK_DIAG build; otherwise it is inlined and the copy is gc'd.
+uint __attribute__((section(".time_critical.get_slot_consumer_fill"))) get_slot_consumer_fill(uint slot) {
     // Bucket units (0..16): the legacy scale of REQ_GET_BUFFER_STATS.
     uint32_t fill;
     if (!slot_ring_fill(slot, &fill)) return 0;
@@ -1921,7 +1921,7 @@ uint32_t producer_block_bounds(uint32_t *min_frames) {
 // latched together at the end of each block write, so the measurement is
 // taken at a constant production phase and the block-arrival sawtooth
 // never enters it. Negative = no valid reading this tick.
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 float get_slot_consumer_fill_frac(uint slot) {
     if (output_type_switch_in_progress) return -1.0f;
 

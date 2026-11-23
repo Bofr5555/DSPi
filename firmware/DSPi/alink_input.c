@@ -1242,7 +1242,7 @@ void alink_input_discard_queued(void) {
     fifo_tail = fifo_head;
 }
 
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 void alink_input_update_clock_servo(void) {
     if (!running || phase != PH_LOCKED || !detected_rate || detected_rate != audio_state.freq) return;
     float hz = alink_meas_hz(&meas);

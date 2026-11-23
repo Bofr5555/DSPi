@@ -82,7 +82,7 @@ static float last_ff_ppm = 0.0f;
 static InputServoDiag diag_servo = { .fill_slot = -1 };
 #endif
 
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 void input_servo_apply(float actual_freq, int fill_slot) {
     if (actual_freq < 20000.0f || actual_freq > 200000.0f) return;
 

@@ -139,7 +139,7 @@ void soft_vcxo_init(void) {
     vcxo_ready = true;
 }
 
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 void soft_vcxo_set_ppm(float ppm) {
     if (!vcxo_ready) return;
     if (ppm >  SOFT_VCXO_MAX_PPM) { ppm =  SOFT_VCXO_MAX_PPM;

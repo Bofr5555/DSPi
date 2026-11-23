@@ -679,7 +679,7 @@ uint32_t adat_input_poll(void) {
     return done;
 }
 
-DSP_TIME_CRITICAL
+// Flash-resident (RAMDIET 2026-11-24): main-loop clock servo, one tick per 75 ms.
 void adat_input_update_clock_servo(void) {
     if (adat_clock_mode != ADAT_CLOCK_MODE_SLAVE ||
         adat_rx_state != ADAT_INPUT_LOCKED)
