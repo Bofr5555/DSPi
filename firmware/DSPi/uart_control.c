@@ -61,7 +61,6 @@ static UartCtrlConfig g_live;
 static volatile uint8_t  rx_ring[RX_RING_SIZE];
 static volatile uint16_t rx_head = 0;   // written by ISR only
 static volatile uint16_t rx_tail = 0;   // written by consumer only
-static volatile uint32_t rx_overrun = 0;
 
 // ---------------------------------------------------------------------------
 // Parser FSM state
@@ -90,12 +89,17 @@ static uint8_t  crc_pos = 0;
 static uint8_t  crc_rx_lo = 0;
 static bool     parser_holds_bulk = false;  // parser owns the bulk lock
 
-static uint8_t  payload_buf[PAYLOAD_MAX];
-static uint8_t  tx_copy[TX_COPY_MAX];
-// Notification packet staging: decoupled from tx_copy so response and
-// notification lifetimes can never entangle.  Sized for the largest v2
-// notify packet (12 + 52).
-static uint8_t  notify_pkt[64];
+// One buffer for the SET payload, the GET response copy and the notification
+// packet staging (RAMDIET 2026-11-24, was three: 64 + 132 + 64 B).  Their
+// lifetimes never overlap: payload_buf is filled by parse_ring(), which runs
+// only while !tx.active && !pending.active, and read by try_dispatch() for a
+// SET before any tx starts; tx_copy is written by try_dispatch() for a GET
+// while tx is idle and read by the tx pump; notify_pkt is filled and queued
+// only while !tx.active && !pending.active.  The RX ISR writes rx_ring only.
+static union { uint8_t p[PAYLOAD_MAX]; uint8_t t[TX_COPY_MAX]; uint8_t n[64]; } uart_buf;
+#define payload_buf (uart_buf.p)
+#define tx_copy     (uart_buf.t)
+#define notify_pkt  (uart_buf.n)   // sized for the largest v2 notify packet
 static uint32_t last_byte_time = 0;
 
 // ---------------------------------------------------------------------------
@@ -244,7 +248,7 @@ static void uart_ctrl_irq(void) {
     while (uart_is_readable(g_uart)) {
         uint8_t b = (uint8_t)uart_get_hw(g_uart)->dr;
         uint16_t next = (uint16_t)((rx_head + 1) & RX_RING_MASK);
-        if (next == rx_tail) { rx_overrun++; continue; }  // full: drop
+        if (next == rx_tail) { continue; }  // full: drop
         rx_ring[rx_head] = b;
         rx_head = next;
     }

@@ -192,23 +192,33 @@ static inline bool cs_type_is_pwm(uint8_t t) {
 // Per-operation dispatch state, shared by binding slots and IR commands
 // (both step, retry-on-BUSY, shadow deferred nouns and support momentary).
 typedef struct {
-    // deferred dispatch (retried while the command surface reports BUSY)
-    bool     pending;
+    // Words first, bytes last (RAMDIET 2026-11-24: 28 -> 24 B).
     float    value;
     // deferred-apply nouns (CS_NDF_DEFERRED): step from the last dispatched
     // target while the live value catches up, so rapid detents are not
     // coalesced against a stale current value
-    bool     shadow_active;
     float    shadow;
     int32_t  shadow_q;      // quantized target, cached so the confirm check
                             // costs one cs_quantize, not two (RP2040 softfloat)
+    float    mom_restore;   // momentary: value captured at press, restored at release
     uint16_t shadow_age;    // ticks since dispatch (timeout guard)
-    // momentary
-    bool     mom_engaged;
-    float    mom_restore;   // value captured at press, restored at release
+    bool     pending;       // deferred dispatch (retried while the command surface reports BUSY)
+    bool     shadow_active;
+    bool     mom_engaged;   // momentary
 } CsOpState;
 
 typedef struct {
+    // Words, then halfwords, then bytes (RAMDIET 2026-11-24: 68 -> 60 B).
+    int32_t  pot_sent_q;    // pot: quantized units at last dispatch
+    uint32_t led_edge_ms;   // LEDs: wall-clock ms at the last raw-condition change
+    uint32_t pv_key;        // PAGE_VALUE resolved-item key (session reset)
+    CsOpState op;
+    uint16_t enc_gap;       // encoder: ticks since the last detent (saturating; accel)
+    uint16_t pot_filt;      // pot: EMA-filtered 12-bit ADC value
+    uint16_t pot_settle;    // pot: seed ticks remaining before the boot sync
+    uint16_t pot_sent_raw;  // pot: filtered value at last dispatch
+    uint16_t pwm_level;     // LEDs: last written PWM compare level
+    uint16_t aux_level;     // aux outputs: 8.8 percent level (runtime, never dirty)
     bool     active;
     // switch (level-follow; buttons debounce in the per-pin gesture group)
     uint8_t  sw_stable;
@@ -217,24 +227,13 @@ typedef struct {
     // encoder
     uint8_t  enc_prev;      // previous AB state (2 bits)
     int8_t   enc_accum;     // quarter-steps toward a detent
-    uint16_t enc_gap;       // ticks since the last detent (saturating; accel)
-    // pot
-    uint16_t pot_filt;      // EMA-filtered 12-bit ADC value
-    uint16_t pot_settle;    // seed ticks remaining before the boot sync
-    uint16_t pot_sent_raw;  // filtered value at last dispatch
-    int32_t  pot_sent_q;    // quantized units at last dispatch
     // LEDs
     uint8_t  led_lit;       // CS_LEVEL_UNKNOWN forces the first write
     uint8_t  led_raw;       // last raw indicator condition (delay filter input)
     uint8_t  led_cond;      // delay-filtered condition the pin follows
-    uint32_t led_edge_ms;   // wall-clock ms at the last raw-condition change
-    uint16_t pwm_level;     // last written PWM compare level
-    // aux outputs: live on/off flag and 8.8 percent level (runtime, never
-    // dirty; the led_* fields above carry the TON/TOF filter and pin state)
+    // aux outputs: live on/off flag (the led_* fields above carry the TON/TOF
+    // filter and pin state)
     uint8_t  aux_on;
-    uint16_t aux_level;
-    uint32_t pv_key;        // PAGE_VALUE resolved-item key (session reset)
-    CsOpState op;
 } CsRuntime;
 
 // Per-pin gesture state for buttons.  All button bindings sharing a GPIO
@@ -249,10 +248,10 @@ typedef struct {
     bool     has_long;      // any CS_EVT_LONG binding on this pin
     bool     has_double;    // any CS_EVT_DOUBLE binding on this pin
     bool     consumed;      // long/double already fired for this hold
-    uint16_t hold_ticks;    // while held
     bool     wait_double;   // released after a short tap, double window open
-    uint16_t wait_ticks;
     bool     repeat_on;     // auto-repeat running for this hold
+    uint16_t hold_ticks;    // while held
+    uint16_t wait_ticks;
     uint16_t repeat_ticks;
 } CsBtnGroup;
 
@@ -291,9 +290,9 @@ static void cs_ir_release_momentary(uint8_t sub);
 // log2 domain) and the momentary restore set (natural units).
 typedef struct {
     uint8_t  mode;          // CS_GOP_*
+    uint16_t age;           // ticks since the last event (session expiry)
     uint32_t member_mask;   // members resolved at op/session start
     uint32_t pend_mask;     // members whose dispatch is still owed (BUSY)
-    uint16_t age;           // ticks since the last event (session expiry)
     float    delta;         // REL/ADJ accumulated offset (octaves for log units)
     float    abs_value;     // ABS/engage target; ADJ stores the capture mean
     float    base[NUM_CHANNELS];
@@ -2646,7 +2645,7 @@ static bool cs_revert_step(void *ctx, uint32_t deadline_us) {
     return true;
 }
 
-static BgJob s_revert_job = { BG_JOB_CS_REVERT, cs_revert_step, NULL, false };
+static BgJob s_revert_job = { .id = BG_JOB_CS_REVERT, .step = cs_revert_step, .ctx = NULL, .active = false };
 static CsStatusPacket s_rv_status;   // status packet as the running revert found it
 
 void control_surfaces_init(void) {

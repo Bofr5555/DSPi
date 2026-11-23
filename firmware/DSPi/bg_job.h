@@ -17,9 +17,9 @@
 typedef bool (*BgStepFn)(void *ctx, uint32_t deadline_us);
 
 typedef struct {
-    BgJobId       id;
     BgStepFn      step;
     void         *ctx;
+    BgJobId       id;       // bytes last: 16 -> 12 B (use designated initialisers)
     volatile bool active;
 } BgJob;
 

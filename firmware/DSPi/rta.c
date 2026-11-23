@@ -57,6 +57,11 @@ typedef struct {
 } RtaChannel;
 
 static struct {
+    // Field order (RAMDIET 2026-11-24, 12 B of holes closed): the byte fields
+    // the per-packet audio path reads (phase, ch, ...) stay below offset 32 so
+    // the RP2040 Thumb-1 short-offset loads still reach them; the statistics
+    // words go last.  Do not take pahole's "packable" order: it moved those
+    // bytes past the range and grew rta_packet_begin/end by 44 B of RAM code.
     RtaConfig cfg;
     RtaConfig cfg_next;
     uint8_t   cfg_next_src;        // ParamSource of the staging SET
@@ -65,37 +70,37 @@ static struct {
     uint8_t   phase;               // PH_*
     uint8_t   ch;                  // channel being captured / transformed
     uint8_t   order;
+    bool      ever_read;
+    uint8_t   bin_seq;
     RtaFftCursor fft;              // rta_fft_step cursor
     uint16_t  chunk_est_us[RTA_CHUNK_EST_FINISH + 1];   // last chunk time per stage
+    uint16_t  n;                   // 1 << order
     RtaFinishCursor finish;        // rta_fft_finish_step cursor
     float     power[RTA_MAX_BANDS]; // band powers of the frame in flight
-    uint16_t  n;                   // 1 << order
     uint16_t  wr;                  // capture write index
+    uint16_t  live_mask;
     uint32_t  frame_busy_us;       // transform time of the frame in flight
     const RtaBandTable *table;
     uint32_t  rate_hz;
-    uint16_t  live_mask;
     uint32_t  last_read_us;
-    bool      ever_read;
     RtaChannel ch_state[RTA_MAX_TRACKED];
     RtaBassCoeffs bass_coeffs;
     RtaBassChannel bass[RTA_MAX_TRACKED];
     uint16_t bass_mask;
-    uint32_t bass_busy_acc_us;
     uint16_t bass_busy_us_per_s;
-    // Bin frame: header | bins[n/2] | seq tail.  The finish steps fill
-    // bin_stage and the publish copies it in, so readers never see it mid-write.
-    uint8_t   bin_frame[RTA_BIN_FRAME_MAX];
-    uint8_t   bin_stage[RTA_MAX_POINTS / 2];
+    uint32_t bass_busy_acc_us;
     uint16_t  bin_len;             // fixed per config
-    uint8_t   bin_seq;
     // Statistics, one-second windows.
-    uint32_t  stat_window_us;
-    uint32_t  busy_acc_us;
     uint16_t  frames_acc;
     uint16_t  busy_us_per_s;
     uint16_t  frames_per_s;
     uint16_t  last_frame_us;
+    // Bin frame: header | bins[n/2] | seq tail.  The finish steps fill
+    // bin_stage and the publish copies it in, so readers never see it mid-write.
+    uint8_t   bin_frame[RTA_BIN_FRAME_MAX];
+    uint8_t   bin_stage[RTA_MAX_POINTS / 2];
+    uint32_t  stat_window_us;
+    uint32_t  busy_acc_us;
 } rta;
 
 // ---------------------------------------------------------------------------
@@ -337,7 +342,7 @@ static bool transform_step(void *ctx, uint32_t deadline_us) {
     return published || rta.state == RTA_STATE_IDLE || rta.phase == PH_FILL;
 }
 
-static BgJob transform_job = { BG_JOB_RTA_STEP, transform_step, NULL, false };
+static BgJob transform_job = { .id = BG_JOB_RTA_STEP, .step = transform_step, .ctx = NULL, .active = false };
 
 static void tick_stats(uint32_t now) {
     uint32_t elapsed = now - rta.stat_window_us;

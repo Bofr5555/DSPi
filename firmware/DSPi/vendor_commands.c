@@ -2361,10 +2361,13 @@ static bool vendor_handle_get_body(tusb_control_request_t const *req) {
 
     {
         // Device -> Host (GET requests)
-        static uint8_t resp_buf[64];
-        // RTA staging: RtaBandFrame (82 B) does not fit resp_buf, and the
-        // caps band-centre chunk is 64 B.  Static, so USB sends from it.
-        static uint8_t rta_resp_buf[sizeof(RtaBandFrame)];
+        // GET staging.  One static buffer: RtaBandFrame (82 B) is the largest
+        // reply and the only one USB sends in two EP0 packets; every other
+        // reply (<= 64 B) is copied out synchronously by tud_control_xfer or
+        // by the extension transports, and control transfers are serialised,
+        // so resp_buf aliases it (RAMDIET 2026-11-24: was a second 64 B buffer).
+        static uint8_t __attribute__((aligned(4))) rta_resp_buf[sizeof(RtaBandFrame)];
+        uint8_t *const resp_buf = rta_resp_buf;
         _Static_assert(sizeof(rta_resp_buf) >= 64, "RTA caps chunk staging");
 
         switch (setup->bRequest) {
@@ -4628,7 +4631,7 @@ static bool vendor_handle_get_body(tusb_control_request_t const *req) {
                  * (PIN_CONFIG_SUCCESS if enabled, PIN_CONFIG_INVALID_OUTPUT
                  * otherwise).  The actual audible pulse follows when the
                  * main loop drains dac_hw_mute_test_pending. */
-                static DacHwMuteConfig hw;
+                DacHwMuteConfig hw;
                 dac_hw_mute_get_config(&hw);
                 uint8_t status;
                 if (hw.enabled == 0) {

@@ -91,15 +91,16 @@ uint8_t mf_packet_bytes(const uint8_t pkt[4], uint8_t cable, uint8_t out[3]);
 // ---------------------------------------------------------------------------
 
 typedef struct {
-    uint8_t        hdr[10];    // F0 mfr.. 'D' 'S' 'P' ver tag
-    uint8_t        hdr_len, hdr_pos;
-    uint8_t        fhead[9];
-    uint8_t        fhead_len;
+    // words first, then the byte arrays (60 -> 56 B)
     const uint8_t *payload;
     uint32_t       plen;
     uint32_t       fpos;       // frame bytes consumed into groups
     uint32_t       flen;       // fhead_len + plen + 2
     uint16_t       crc;
+    uint8_t        hdr[10];    // F0 mfr.. 'D' 'S' 'P' ver tag
+    uint8_t        hdr_len, hdr_pos;
+    uint8_t        fhead[9];
+    uint8_t        fhead_len;
     uint8_t        grp[8];
     uint8_t        grp_len, grp_pos;
     uint8_t        phase;      // 0 header, 1 data, 2 F7, 3 done

@@ -244,7 +244,7 @@ static bool build_job_step(void *ctx, uint32_t deadline_us) {
     return true;
 }
 
-static BgJob build_job = { BG_JOB_LOUDNESS, build_job_step, NULL, false };
+static BgJob build_job = { .id = BG_JOB_LOUDNESS, .step = build_job_step, .ctx = NULL, .active = false };
 
 void loudness_recompute_begin(float ref_spl, float intensity_pct, float sample_rate) {
     build_begin(ref_spl, intensity_pct, sample_rate);

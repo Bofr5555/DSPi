@@ -125,8 +125,14 @@ static struct {
     uint32_t touch_mark;
     uint32_t last_progress;
 } tx;
-static uint8_t tx_copy[MIDI_TX_COPY_MAX];
-static uint8_t notify_pkt[64];   // largest v2 notify packet (12 + 52)
+// The GET response copy and the notification packet staging share one buffer
+// (RAMDIET 2026-11-24): tx_copy is written by try_dispatch() only while
+// !tx.active, notify_pkt only while !tx.active && !pending.active, and both are
+// read only through tx.payload while that tx is active.  payload_buf stays
+// separate: parse_rx() fills it while a tx streams.
+static union { uint8_t t[MIDI_TX_COPY_MAX]; uint8_t n[64]; } midi_txbuf;
+#define tx_copy    (midi_txbuf.t)
+#define notify_pkt (midi_txbuf.n)   // largest v2 notify packet
 
 // ---------------------------------------------------------------------------
 // Helpers
