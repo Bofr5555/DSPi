@@ -169,10 +169,10 @@ COMMON = [
 RP2350_EXTRA = [
     ("__wrap_expf", True),
     ("__wrap_logf", True),
-    # RP2350-only: QMI clkdiv helper and the separate C dsp kernel entry
-    # (folded into dsp_process_channel_block on RP2040).
+    # RP2350-only: QMI clkdiv helper.  (The per-sample dsp_process_channel()
+    # was removed 2026-11-24, RAMDIET: it had no caller; the block kernel
+    # dsp_process_channel_block is in the common list.)
     ("dspi_set_clkdiv", False),
-    ("dsp_process_channel", False),
     # Shared cascade walker behind the PEQ and crossover block kernels.
     ("dsp_cascade_block", False),
     # Compiler/newlib mem ops; kept in RAM by the linker script exclusions.

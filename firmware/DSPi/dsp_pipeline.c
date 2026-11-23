@@ -38,19 +38,19 @@ static inline bool is_filter_flat(const EqParamPacket *p) {
     return false;
 }
 
-Filter filters[NUM_CHANNELS][MAX_BANDS];
+Filter filters[NUM_CHANNELS][PEQ_ACTIVE_BANDS];
 EqParamPacket filter_recipes[NUM_CHANNELS][MAX_BANDS];
 
 // Linkwitz Transform target Q per PEQ band, fixed-point Q*512 (0 = 0.707
 // default).  Parallel to filter_recipes because EqParamPacket has no spare
 // field; only read when the band's type is FILTER_LINKWITZ_TRANSFORM.
 uint16_t peq_qp_x512[NUM_CHANNELS][MAX_BANDS];
-float channel_delays_ms[NUM_CHANNELS] = {0};  // All 11 channels initialized to 0
+float channel_delays_ms[NUM_CHANNELS] = {0};  // All channels (inputs + outputs) initialized to 0
 bool channel_bypassed[NUM_CHANNELS];
 
-// Delay Line State (all output channels on both platforms)
-// RP2350: float, 170ms max delay (8192 samples), 9 channels
-// RP2040: int32_t, 50ms software cap (4096 samples hardware), 5 channels
+// Delay Line State (one line per OUTPUT channel on both platforms)
+// RP2350: float, MAX_DELAY_SAMPLES 2048 (42 ms at 48 kHz), 9 outputs
+// RP2040: int32_t, MAX_DELAY_SAMPLES 1024 (21 ms at 48 kHz), 5 outputs
 #if PICO_RP2350
 float delay_lines[NUM_DELAY_CHANNELS][MAX_DELAY_SAMPLES];
 #else
@@ -62,7 +62,7 @@ bool any_delay_active = false;
 
 // Every channel (inputs + outputs) has 10 active PEQ bands.  Range-designator
 // init keeps this correct as NUM_CHANNELS changes (17 on RP2350, 7 on RP2040).
-uint8_t channel_band_counts[NUM_CHANNELS] = {[0 ... NUM_CHANNELS-1] = 10};
+uint8_t channel_band_counts[NUM_CHANNELS] = {[0 ... NUM_CHANNELS-1] = PEQ_ACTIVE_BANDS};   // filters[] is sized by PEQ_ACTIVE_BANDS
 
 #if !PICO_RP2350
 DSP_TIME_CRITICAL int32_t fast_mul_q28(int32_t a, int32_t b) {
@@ -89,8 +89,6 @@ void dsp_compute_coefficients(EqParamPacket *p, Filter *f, float sample_rate) {
         f->bypass = true;
 #if PICO_RP2350
         f->b0 = 1.0f; f->b1 = 0.0f; f->b2 = 0.0f; f->a1 = 0.0f; f->a2 = 0.0f;
-        f->sva1 = 0.0f; f->sva2 = 0.0f; f->sva3 = 0.0f;
-        f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 0.0f;
         f->use_svf = false;
         f->first_order = false;
 #else
@@ -181,11 +179,9 @@ void dsp_compute_coefficients(EqParamPacket *p, Filter *f, float sample_rate) {
             }
             float sva1_f = 1.0f / (1.0f + g);
             float sva2_f = g * sva1_f;
-            f->sva1 = sva1_f; f->sva2 = sva2_f; f->sva3 = 0.0f;
+            f->sva1 = sva1_f; f->sva2 = sva2_f;
             f->svm0 = svm0_f; f->svm1 = svm1_f; f->svm2 = svm2_f;
             f->g = g;
-            // Fallback biquad coeffs (unused in SVF path, keep sane)
-            f->b0 = 1.0f; f->b1 = 0.0f; f->b2 = 0.0f; f->a1 = 0.0f; f->a2 = 0.0f;
             return;
         }
 
@@ -218,7 +214,6 @@ void dsp_compute_coefficients(EqParamPacket *p, Filter *f, float sample_rate) {
 
         float sva1_f = 1.0f / (1.0f + g * (g + k));
         float sva2_f = g * sva1_f;
-        float sva3_f = g * sva2_f;
 
         float svm0_f = 0.0f, svm1_f = 0.0f, svm2_f = 0.0f;
         switch (p->type) {
@@ -242,18 +237,12 @@ void dsp_compute_coefficients(EqParamPacket *p, Filter *f, float sample_rate) {
             default: break;
         }
 
-        f->sva1 = sva1_f; f->sva2 = sva2_f; f->sva3 = sva3_f;
+        f->sva1 = sva1_f; f->sva2 = sva2_f;
         f->svm0 = svm0_f; f->svm1 = svm1_f; f->svm2 = svm2_f;
         f->g = g;
-
-        // Also compute biquad coefficients as fallback (not used in SVF path)
-        f->b0 = 1.0f; f->b1 = 0.0f; f->b2 = 0.0f; f->a1 = 0.0f; f->a2 = 0.0f;
         return;
     }
 
-    // Clear SVF coefficients for biquad path
-    f->sva1 = 0.0f; f->sva2 = 0.0f; f->sva3 = 0.0f;
-    f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 0.0f;
 #endif
 
     float omega = 2.0f * 3.1415926535f * p->freq / sample_rate;
@@ -346,6 +335,7 @@ void dsp_init_default_filters() {
     for (int ch = 0; ch < NUM_CHANNELS; ch++) {
         channel_bypassed[ch] = true;
         for (int b = 0; b < MAX_BANDS; b++) {
+            if (b < PEQ_ACTIVE_BANDS) {   // filters[] has PEQ_ACTIVE_BANDS rows
             filters[ch][b].bypass = true;
 #if PICO_RP2350
             filters[ch][b].b0 = 1.0f;
@@ -356,6 +346,7 @@ void dsp_init_default_filters() {
 #else
             filters[ch][b].b0 = 1 << FILTER_SHIFT;
 #endif
+            }
             filter_recipes[ch][b].channel = ch;
             filter_recipes[ch][b].band = b;
             filter_recipes[ch][b].bypass = 0;
@@ -419,38 +410,6 @@ void dsp_recalculate_all_filters(float sample_rate) {
 }
 
 #if PICO_RP2350
-DSP_TIME_CRITICAL
-float dsp_process_channel(Filter * __restrict filters, float input, uint8_t channel) {
-    float sample = input;
-    uint8_t count = channel_band_counts[channel];
-    for (int i = 0; i < count; i++) {
-        Filter *f = &filters[i];
-        if (f->bypass) continue;
-
-        if (f->use_svf) {
-            if (f->first_order) {
-                // One-pole TPT SVF (1st-order). lp = v1, hp = sample - v1.
-                float v1 = f->sva2 * sample + f->sva1 * f->svic1eq;
-                f->svic1eq = 2.0f * v1 - f->svic1eq;
-                sample = f->svm0 * sample + f->svm1 * v1 + f->svm2 * (sample - v1);
-            } else {
-                float v3 = sample - f->svic2eq;
-                float v1 = f->sva1 * f->svic1eq + f->sva2 * v3;
-                float v2 = f->svic2eq + f->sva2 * f->svic1eq + f->sva3 * v3;
-                f->svic1eq = 2.0f * v1 - f->svic1eq;
-                f->svic2eq = 2.0f * v2 - f->svic2eq;
-                sample = f->svm0 * sample + f->svm1 * v1 + f->svm2 * v2;
-            }
-        } else {
-            float out = f->b0 * sample + f->s1;
-            f->s1 = f->b1 * sample - f->a1 * out + f->s2;
-            f->s2 = f->b2 * sample - f->a2 * out;
-            sample = out;
-        }
-    }
-    return sample;
-}
-
 // A/B knob: 1 fuses shelf/Linkwitz SVF pairs (the generic arm), 0 leaves them
 // as singles.  Both settings are bit-identical; this only trades RAM text for
 // speed on the generic arm.

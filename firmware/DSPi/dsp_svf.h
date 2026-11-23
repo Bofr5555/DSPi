@@ -235,7 +235,7 @@ static inline void dsp_svf_first_order(Filter * __restrict f, float * __restrict
 
 static inline void dsp_svf_second_order(Filter * __restrict f, float * __restrict samples, uint32_t count) {
     // Load SVF coefficients
-    float a1 = f->sva1, a2 = f->sva2, a3 = f->sva3;
+    float a1 = f->sva1, a2 = f->sva2;
     float m0 = f->svm0, m1 = f->svm1, m2 = f->svm2;
     float ic1eq = f->svic1eq, ic2eq = f->svic2eq;
     float g = f->g;

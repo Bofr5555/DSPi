@@ -933,6 +933,11 @@ typedef struct __attribute__((packed)) {
 #define CH_OUT_RIGHT     CH_OUT_2
 
 #define MAX_BANDS        12
+// PEQ bands the DSP processes per channel (channel_band_counts[] is 10 for
+// every channel and never changes).  filters[] is sized by this; the recipes,
+// the flash slot and the bulk wire keep MAX_BANDS rows (bands 10..11 are
+// stored but never processed; single-band SET/GET refuse them).
+#define PEQ_ACTIVE_BANDS 10
 
 // Crossover filter bands per OUTPUT channel. Crossover bands live at wire band
 // indices [XOVER_BAND_BASE .. XOVER_BAND_BASE + MAX_XOVER_BANDS - 1]
@@ -976,9 +981,26 @@ typedef enum {
 // (vol_mul_start + i * vol_mul_step), giving click-free transitions when the
 // host adjusts USB volume, master volume, or mute. Both cores apply the same
 // ramp parameters so output slots stay phase-aligned (CLAUDE.md hard rule).
+// Field order: the byte and halfword fields first, then the words (RAMDIET
+// 2026-11-24: 84 -> 72 B on RP2350, 72 -> 64 B on RP2040; bytes LAST cost
+// 18 B of extra M0+ code).  work_ready / work_done stay separate volatile
+// bytes: the cross-core handshake relies on atomic byte stores.
 typedef struct {
     volatile bool     work_ready;
     volatile bool     work_done;
+    uint8_t           xfeed_mask;      // Bit p = crossfeed output pair p
+    uint8_t           subharm_flags;   // SUBHARM_FLAG_* (link pairs, solo)
+    uint8_t           subharm_phase;   // decimation phase at packet start
+#if PICO_RP2350
+    // ADAT-active snapshot for THIS packet: both cores must pick the same
+    // slot finalization mode (in-place S24 staging vs fused convert+
+    // interleave) so ADAT never reads unconverted rows.  See output_s24.h.
+    uint8_t           finalize_s24;
+#endif
+    uint16_t          loud_mask;       // Bit k = compensate output k
+    uint16_t          psybass_mask;    // Bit k = process output k
+    uint16_t          subharm_mask;    // Bit k = process output k
+    uint16_t          tube_mask;       // Bit k = process output k
 #if PICO_RP2350
     float           (*buf_out)[192];   // Pointer to buf_out array, set once at init
     uint32_t          sample_count;
@@ -986,10 +1008,6 @@ typedef struct {
     float             vol_mul_step;    // Per-sample increment
     uint32_t          delay_write_idx;  // Snapshot for Core 1 delay processing
     int32_t          *spdif_out[3];     // Pairs 1-3 slot staging (interleaved S24)
-    // ADAT-active snapshot for THIS packet: both cores must pick the same
-    // slot finalization mode (in-place S24 staging vs fused convert+
-    // interleave) so ADAT never reads unconverted rows.  See output_s24.h.
-    uint8_t           finalize_s24;
 #else
     int32_t         (*buf_out)[192];   // Pointer to buf_out array (Q28), set once at init
     uint32_t          sample_count;
@@ -998,26 +1016,15 @@ typedef struct {
     uint32_t          delay_write_idx;
     int32_t          *spdif_out[1];    // Pair 2 slot staging (interleaved S24)
 #endif
-    // Loudness snapshot for THIS packet; Core 0 samples the coefficient
-    // pointer and output mask once and both cores use the same view, so a
-    // mid-packet vendor write can't split the outputs across two settings.
+    // Per-packet snapshots: Core 0 samples each coefficient pointer and
+    // output mask once and both cores use the same view, so a mid-packet
+    // vendor write can't split the outputs across two settings.
     const void       *loud_coeffs;     // LoudnessCoeffs[2] or NULL = off
-    uint16_t          loud_mask;       // Bit k = compensate output k
-    // Crossfeed snapshot for THIS packet; same single-view rationale.
     const void       *xfeed_coeffs;    // CrossfeedCoeffs or NULL = off
-    uint8_t           xfeed_mask;      // Bit p = crossfeed output pair p
     uint32_t          xfeed_map;       // Crossfeed pair map (crossfeed_map.h)
-    // Psychoacoustic bass snapshot for THIS packet; same single-view rationale.
     const void       *psybass_coeffs;  // PsybassCoeffs or NULL = off
-    uint16_t          psybass_mask;    // Bit k = process output k
-    // Subharmonic synthesizer snapshot for THIS packet; same single-view rationale.
     const void       *subharm_coeffs;  // SubharmCoeffs or NULL = off
-    uint16_t          subharm_mask;    // Bit k = process output k
-    uint8_t           subharm_flags;   // SUBHARM_FLAG_* (link pairs, solo)
-    uint8_t           subharm_phase;   // decimation phase at packet start
-    // Tube preamp snapshot for THIS packet; same single-view rationale.
     const void       *tube_coeffs;     // TubeCoeffs or NULL = off
-    uint16_t          tube_mask;       // Bit k = process output k
 } Core1EqWork;
 
 // ----------------------------------------------------------------------------
@@ -1041,7 +1048,6 @@ typedef struct __attribute__((packed)) {
     float gain_db;          // Per-output gain (-inf to +12dB)
     float gain_linear;      // Pre-computed
     float delay_ms;         // Per-output delay
-    int32_t delay_samples;  // Pre-computed from sample rate
 } OutputChannel;
 
 // Matrix Mixer
@@ -1060,22 +1066,35 @@ typedef struct __attribute__((packed)) {
 } MatrixRoutePacket;
 
 #if PICO_RP2350
+// One PEQ / crossover section.  36 B (RAMDIET 2026-11-24, was 72): the block
+// kernels read the biquad fields only when !use_svf and the SVF fields only
+// when use_svf (dsp_biquad.h, dsp_svf.h, dsp_cascade.h), so the two
+// coefficient sets and the two state pairs each share storage.  Rules that
+// keep this sound: a coefficient writer must write ONLY the active path's
+// set (no "fallback" writes into the other path), and a path change must
+// zero the state (dsp_compute_coefficients and xover_design_filter do).
+// filters[] and xover_filters[] are derived state, never serialised.
 typedef struct {
-    // Biquad coefficients
-    float b0, b1, b2, a1, a2;
-    float s1, s2;                              // single-precision state (was double)
-
-    // SVF coefficients and state
-    float sva1, sva2, sva3;                    // integrator coefficients
-    float svm0, svm1, svm2;                    // output mix coefficients
-    float svic1eq, svic2eq;                    // integrator state
-    float g;                                   // frequency warped cutoff frequency
-
-    uint32_t filter_type;                      // FilterType enum for inner loop specialization
+    // State, shared by both paths (zeroed on every path change)
+    union {
+        struct { float s1, s2; };                  // biquad (TDF2) state
+        struct { float svic1eq, svic2eq; };        // SVF integrator state
+    };
+    // Coefficients of the active path only
+    union {
+        struct { float b0, b1, b2, a1, a2; };      // biquad coefficients
+        struct {
+            float sva1, sva2;                      // SVF integrator coefficients
+            float svm0, svm1, svm2;                // SVF output mix coefficients
+            float g;                               // frequency-warped cutoff
+        };
+    };
+    uint8_t filter_type;                       // FilterType enum (0..63) for inner loop specialization
     bool use_svf;                              // true = SVF path, false = biquad path
     bool first_order;                          // true = filter type is first order
     bool bypass;
 } Filter;
+_Static_assert(sizeof(Filter) == 36, "Filter layout (RAMDIET): 2 + 6 floats + 4 bytes");
 #else
 typedef struct {
     int32_t b0, b1, b2, a1, a2;

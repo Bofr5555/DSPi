@@ -4,7 +4,7 @@
 #include "config.h"
 
 // Filter storage
-extern Filter filters[NUM_CHANNELS][MAX_BANDS];
+extern Filter filters[NUM_CHANNELS][PEQ_ACTIVE_BANDS];
 extern EqParamPacket filter_recipes[NUM_CHANNELS][MAX_BANDS];
 // Linkwitz Transform target Q per PEQ band (Q*512, 0 = 0.707 default);
 // parallel to filter_recipes, read only for FILTER_LINKWITZ_TRANSFORM bands.
@@ -33,7 +33,9 @@ void dsp_update_delay_samples(float sample_rate);
 
 // Optimized processing function
 #if PICO_RP2350
-float dsp_process_channel(Filter * __restrict filters, float input, uint8_t channel);
+// (The per-sample dsp_process_channel() had no caller on RP2350 and was
+// removed; its DSP_TIME_CRITICAL body could not be garbage-collected because
+// it shared the object's .time_critical section.  The RP2040 asm one stays.)
 void dsp_process_channel_block(Filter * __restrict filters, float * __restrict samples,
                                uint32_t count, uint8_t channel);
 #else

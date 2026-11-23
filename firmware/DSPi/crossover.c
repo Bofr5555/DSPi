@@ -266,20 +266,15 @@ static void filter_assign_2nd_order_rp2350(Filter *f,
 
         float sva1 = 1.0f / (1.0f + g * (g + k));
         float sva2 = g * sva1;
-        float sva3 = g * sva2;
 
         f->sva1 = sva1;
         f->sva2 = sva2;
-        f->sva3 = sva3;
         f->g = g;
         if (is_hp) {
             f->svm0 = 1.0f; f->svm1 = -k; f->svm2 = -1.0f;
         } else {
             f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 1.0f;
         }
-        // Fallback biquad coeffs (unused in SVF path, keep sane)
-        f->b0 = 1.0f; f->b1 = 0.0f; f->b2 = 0.0f;
-        f->a1 = 0.0f; f->a2 = 0.0f;
         f->bypass = false;
         return;
     }
@@ -304,8 +299,6 @@ static void filter_assign_2nd_order_rp2350(Filter *f,
     }
     f->a1 = A1 * inv;
     f->a2 = A2 * inv;
-    f->sva1 = 0.0f; f->sva2 = 0.0f; f->sva3 = 0.0f;
-    f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 0.0f;
     f->bypass = false;
 }
 
@@ -339,13 +332,11 @@ static void filter_assign_1st_order_rp2350(Filter *f,
         float sva1 = 1.0f / (1.0f + g);
         f->sva1 = sva1;
         f->sva2 = g * sva1;
-        f->sva3 = 0.0f;
         if (is_hp) {
             f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 1.0f;   // out = in - lp
         } else {
             f->svm0 = 0.0f; f->svm1 = 1.0f; f->svm2 = 0.0f;   // out = lp
         }
-        f->b0 = 1.0f; f->b1 = 0.0f; f->b2 = 0.0f; f->a1 = 0.0f; f->a2 = 0.0f;
         f->bypass = false;
         return;
     }
@@ -365,8 +356,6 @@ static void filter_assign_1st_order_rp2350(Filter *f,
     f->b2 = 0.0f;
     f->a1 = A1 * inv;
     f->a2 = 0.0f;
-    f->sva1 = 0.0f; f->sva2 = 0.0f; f->sva3 = 0.0f;
-    f->svm0 = 0.0f; f->svm1 = 0.0f; f->svm2 = 0.0f;
     f->bypass = false;
 }
 #else
