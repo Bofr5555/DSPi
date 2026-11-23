@@ -38,10 +38,15 @@ extern "C" {
 // USB MIDI control channel (midi_control.c): TinyUSB's built-in MIDI class
 // driver serves interfaces ITF_NUM_MIDI_AC/MS; the UAC1 and vendor
 // interfaces stay on the custom driver above.  FIFO sizes are bytes
-// (4 bytes per USB-MIDI event packet).
+// (4 bytes per USB-MIDI event packet).  Both directions are flow-controlled,
+// so the FIFOs do not bound any SysEx frame: TinyUSB re-arms the OUT endpoint
+// only while >= CFG_TUD_MIDI_EP_BUFSIZE bytes are free (RX must be >= 64),
+// and midi_control's tx pump keeps a refused packet for the next poll.  One
+// 64-byte IN transfer is armed per tud_task pass, so a FIFO above 2 x 64
+// buys no throughput.  Were 256 / 512 (RAMDIET 2026-11-24: -512 B .bss).
 #define CFG_TUD_MIDI            1
-#define CFG_TUD_MIDI_RX_BUFSIZE 256
-#define CFG_TUD_MIDI_TX_BUFSIZE 512
+#define CFG_TUD_MIDI_RX_BUFSIZE 128
+#define CFG_TUD_MIDI_TX_BUFSIZE 128
 #define CFG_TUD_MIDI_EP_BUFSIZE 64
 #else
 #define CFG_TUD_MIDI            0
