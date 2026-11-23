@@ -102,8 +102,9 @@ static uint8_t rx_pin = 0xFF, los_pin = 0xFF;
 static uint64_t deadline_us;
 static bool aligned_seen;
 
-// The loaded program (patched copy).
-static uint16_t prog_ins[32];
+// The loaded program: .instructions is valid only around pio_add_program
+// (the patched copy lives on load_program's stack); pio_remove_program reads
+// only .length (RAMDIET 2026-11-24).
 static pio_program_t prog;
 static uint prog_off;
 static bool prog_loaded;
@@ -334,12 +335,12 @@ static bool load_program(unsigned c, int t) {
     pio_sm_set_enabled(ALINK_PIO, ALINK_SM, false);
     if (prog_loaded) pio_remove_program(ALINK_PIO, &prog, prog_off);
     prog_loaded = false;
-    memcpy(prog_ins, ins, sizeof(ins));
     prog = *lp->p;
-    prog.instructions = prog_ins;
+    prog.instructions = ins;
     prog.origin = -1;
-    if (!pio_can_add_program(ALINK_PIO, &prog)) return false;
+    if (!pio_can_add_program(ALINK_PIO, &prog)) { prog.instructions = NULL; return false; }
     prog_off = pio_add_program(ALINK_PIO, &prog);
+    prog.instructions = NULL;
     prog_loaded = true;
     cls = (uint8_t)c;
     trim = (int8_t)t;

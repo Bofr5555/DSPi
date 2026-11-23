@@ -68,13 +68,13 @@ static bool spdif_lookup_initialized = false;
 
 // PIO program offset per PIO block -- loaded at the first setup after the
 // block's last teardown, released again when its last instance goes.
-static int pio_program_offset[3] = {-1, -1, -1};
+static int pio_program_offset[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = -1};
 
 // Encoder per block: requested by audio_spdif_select_encoder(), applied at
 // the next program load. The DSPi drops to the software words only while
 // the I2S external-clock program needs the block's instruction memory.
-static bool spdif_pio_encoder_requested[3] = {true, true, true};
-static bool spdif_pio_encoder_loaded[3];
+static bool spdif_pio_encoder_requested[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = true};
+static bool spdif_pio_encoder_loaded[NUM_PIOS];
 
 
 // (Re)initialise an instance's SM with the block's loaded program.
@@ -579,12 +579,12 @@ uint32_t audio_spdif_get_dma_starvations_instance(uint index) {
 // ---------------------------------------------------------------------------
 
 void audio_spdif_select_encoder(uint pio_index, bool pio_bmc) {
-    assert(pio_index < 3);
+    assert(pio_index < NUM_PIOS);
     spdif_pio_encoder_requested[pio_index] = pio_bmc;
 }
 
 int audio_spdif_loaded_encoder(uint pio_index) {
-    assert(pio_index < 3);
+    assert(pio_index < NUM_PIOS);
     if (pio_program_offset[pio_index] < 0) return -1;
     return spdif_pio_encoder_loaded[pio_index] ? 1 : 0;
 }

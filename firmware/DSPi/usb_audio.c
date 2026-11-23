@@ -463,7 +463,6 @@ void usb_notify_tick(void) {
 
 // Sync State
 volatile uint64_t total_samples_produced = 0;
-volatile uint64_t start_time_us = 0;
 volatile bool sync_started = false;
 static volatile uint64_t last_packet_time_us = 0;
 static volatile uint8_t usb_input_bit_depth = 16;
@@ -687,7 +686,6 @@ int32_t __not_in_flash_func(usb_audio_decode_packet)(const uint8_t *data, uint16
     }
     last_packet_time_us = now_us;
     if (!sync_started) {
-        start_time_us = now_us;
         sync_started = true;
     }
     total_samples_produced += sample_count;
@@ -1779,7 +1777,7 @@ static audio_spdif_instance_t spdif_instance_3 = {0};  // Out 5-6
 static audio_spdif_instance_t spdif_instance_4 = {0};  // Out 7-8
 #endif
 
-struct audio_spdif_config spdif_config_1 = {
+static const struct audio_spdif_config spdif_config_1 = {
     .pin = PICO_AUDIO_SPDIF_PIN,  // GPIO 6
     .dma_channel = 0,
 #if !PICO_RP2350
@@ -1790,7 +1788,7 @@ struct audio_spdif_config spdif_config_1 = {
     .ring_base = slot_ring_store[0],
 };
 
-struct audio_spdif_config spdif_config_2 = {
+static const struct audio_spdif_config spdif_config_2 = {
     .pin = PICO_SPDIF_PIN_2,  // GPIO 7
     .dma_channel = 1,
 #if !PICO_RP2350
@@ -1802,7 +1800,7 @@ struct audio_spdif_config spdif_config_2 = {
 };
 
 #if PICO_RP2350
-struct audio_spdif_config spdif_config_3 = {
+static const struct audio_spdif_config spdif_config_3 = {
     .pin = PICO_SPDIF_PIN_3,  // GPIO 8
     .dma_channel = 2,
     .pio_sm = 2,
@@ -1810,7 +1808,7 @@ struct audio_spdif_config spdif_config_3 = {
     .ring_base = slot_ring_store[2],
 };
 
-struct audio_spdif_config spdif_config_4 = {
+static const struct audio_spdif_config spdif_config_4 = {
     .pin = PICO_SPDIF_PIN_4,  // GPIO 9
     .dma_channel = 3,
     .pio_sm = 3,

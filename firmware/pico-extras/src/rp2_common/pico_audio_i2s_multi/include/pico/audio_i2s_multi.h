@@ -36,7 +36,9 @@ extern "C" {
 
 
 /** Maximum number of I2S instances that can be registered */
-#define PICO_AUDIO_I2S_MAX_INSTANCES 4
+#ifndef PICO_AUDIO_I2S_MAX_INSTANCES
+#define PICO_AUDIO_I2S_MAX_INSTANCES 4   // the DSPi passes NUM_SPDIF_INSTANCES (2 on RP2040)
+#endif
 
 
 // ---------------------------------------------------------------------------

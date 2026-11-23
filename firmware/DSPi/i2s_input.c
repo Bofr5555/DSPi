@@ -173,16 +173,16 @@ static int i2s_slave_offset = -1;
 // clock pins on the input PIO function.  (Data pins are captured per pair.)
 static uint8_t i2s_active_bck_pin;
 
-// RAM copy of the loaded slave program variant with the BCK/LRCLK GPIO
-// numbers patched into the wait instructions (i2s_bck_pin is runtime
-// configurable).  Sized for the larger (checked) variant; .length is set
-// at load time to the variant actually loaded so stop()'s
-// pio_remove_program frees exactly what was added.
+// The loaded slave program variant with the BCK/LRCLK GPIO numbers patched
+// into the wait instructions (i2s_bck_pin is runtime configurable).  The
+// patched copy is built on the stack at load time (pio_add_program copies it
+// into the PIO; RAMDIET 2026-11-24); .length is set at load time to the
+// variant actually loaded so stop()'s pio_remove_program, which reads only
+// .length, frees exactly what was added.
 #define I2S_RX_SLAVE_CHECKED_LEN \
     (sizeof(audio_i2s_rx_slave_checked_program_instructions) / sizeof(uint16_t))
-static uint16_t i2s_slave_prog_ram[I2S_RX_SLAVE_CHECKED_LEN];
 static struct pio_program i2s_slave_prog = {
-    .instructions = i2s_slave_prog_ram,
+    .instructions = NULL,
     .length = 0,
     .origin = -1,
 };
@@ -231,6 +231,7 @@ static void drain_rx_fifo(uint8_t sm) {
 // gpio` instructions (0 = BCK, 1 = LRCLK); every WAIT-source-GPIO opcode
 // gets its 5-bit index rewritten here.
 static void load_slave_program(bool checked) {
+    uint16_t i2s_slave_prog_ram[I2S_RX_SLAVE_CHECKED_LEN];
     const uint16_t *src = checked ? audio_i2s_rx_slave_checked_program_instructions
                                   : audio_i2s_rx_slave_program_instructions;
     uint8_t len = checked ? audio_i2s_rx_slave_checked_program.length
@@ -245,7 +246,9 @@ static void load_slave_program(bool checked) {
         i2s_slave_prog_ram[i] = patch_wait_gpio(instr, pin);
     }
     i2s_slave_prog.length = len;
+    i2s_slave_prog.instructions = i2s_slave_prog_ram;
     i2s_slave_offset = pio_add_program(i2s_rx_pio, &i2s_slave_prog);
+    i2s_slave_prog.instructions = NULL;
 }
 
 // Set up one pair's IRQ-less ring.

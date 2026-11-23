@@ -40,7 +40,9 @@ extern "C" {
 #define PICO_AUDIO_SPDIF_PIN 0
 #endif
 
-#define PICO_AUDIO_SPDIF_MAX_INSTANCES 4
+#ifndef PICO_AUDIO_SPDIF_MAX_INSTANCES
+#define PICO_AUDIO_SPDIF_MAX_INSTANCES 4   // the DSPi passes NUM_SPDIF_INSTANCES (2 on RP2040)
+#endif
 
 // -- WP FWSP1 -- user bits: the alink S/PDIF superframe (alink_protocol_spec.md
 // 12), one 48-byte superframe per 192-frame block from a 4-entry table keyed

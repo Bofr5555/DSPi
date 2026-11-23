@@ -187,6 +187,9 @@ if (DSPI_LOOP_PROF)
 endif()
 
 if (PICO_PLATFORM STREQUAL "rp2040")
+    # Two output slots: size the S/PDIF and I2S instance registries to match
+    # (NUM_SPDIF_INSTANCES in config.h; the libraries default to 4).
+    target_compile_definitions(DSPi PRIVATE PICO_AUDIO_SPDIF_MAX_INSTANCES=2 PICO_AUDIO_I2S_MAX_INSTANCES=2)
     # RP2040: SPDIF RX on PIO1 SM2 (SM0=PDM; SM1 free since MCK moved to
     # CLK_GPOUT). I2S RX reuses the same SM when SPDIF RX is inactive.
     target_compile_definitions(DSPi PRIVATE PICO_SPDIF_RX_PIO=1)

@@ -47,19 +47,21 @@
 // ---------------------------------------------------------------------------
 
 // PIO program offsets per PIO block — loaded once per block, persist forever
-static int i2s_pio_program_offset[3] = {-1, -1, -1};          // Master program
-static int i2s_slave_pio_program_offset[3] = {-1, -1, -1};    // Slave program
+static int i2s_pio_program_offset[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = -1};          // Master program
+static int i2s_slave_pio_program_offset[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = -1};    // Slave program
 
 // External-clock slave program: BCK/LRCLK GPIO numbers are patched into its
 // `wait gpio` instructions at load time (the clock pins are runtime config),
 // so unlike the two programs above it must be reloaded if the pin changes.
 #define I2S_EXTCLK_PROG_LEN \
     (sizeof(audio_i2s_dataout_extclk_program_instructions) / sizeof(uint16_t))
-static int i2s_extclk_pio_program_offset[3] = {-1, -1, -1};
-static uint8_t i2s_extclk_patched_bck[3] = {0xFF, 0xFF, 0xFF};
-static uint16_t i2s_extclk_prog_ram[I2S_EXTCLK_PROG_LEN];
+static int i2s_extclk_pio_program_offset[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = -1};
+static uint8_t i2s_extclk_patched_bck[NUM_PIOS] = {[0 ... NUM_PIOS - 1] = 0xFF};
+// The patched copy is built on the stack at load time (RAMDIET 2026-11-24):
+// pio_add_program copies the instructions into the PIO and pio_remove_program
+// reads only .length, so no RAM copy needs to outlive the load.
 static struct pio_program i2s_extclk_prog = {
-    .instructions = i2s_extclk_prog_ram,
+    .instructions = NULL,
     .length = (uint8_t)I2S_EXTCLK_PROG_LEN,
     .origin = -1,
 };
@@ -467,6 +469,7 @@ static uint i2s_extclk_load_program(PIO pio, uint8_t bck_pin) {
         i2s_slave_pio_program_offset[idx] = -1;
     }
 
+    uint16_t i2s_extclk_prog_ram[I2S_EXTCLK_PROG_LEN];
     memcpy(i2s_extclk_prog_ram, audio_i2s_dataout_extclk_program_instructions,
            sizeof(i2s_extclk_prog_ram));
     for (uint i = 0; i < I2S_EXTCLK_PROG_LEN; i++) {
@@ -479,7 +482,9 @@ static uint i2s_extclk_load_program(PIO pio, uint8_t bck_pin) {
     i2s_extclk_patched_bck[idx] = bck_pin;
     // Cannot share the block with the 16-slot S/PDIF PIO encoder; the slot
     // rebuild selects the software S/PDIF encoder before any setup runs.
+    i2s_extclk_prog.instructions = i2s_extclk_prog_ram;
     int off = pio_add_program(pio, &i2s_extclk_prog);
+    i2s_extclk_prog.instructions = NULL;   // pio_remove_program reads only .length
     if (off < 0) panic("I2S extclk program does not fit in PIO%u", idx);
     i2s_extclk_pio_program_offset[idx] = off;
     return (uint)off;
@@ -984,7 +989,7 @@ int8_t audio_i2s_get_clock_master_index(void) {
 // clock-slave input's slip watchdog, which treats it like a clock loss.
 bool __time_critical_func(audio_i2s_extclk_framing_slipped)(void) {
     bool slipped = false;
-    for (uint8_t idx = 0; idx < 3; idx++) {
+    for (uint8_t idx = 0; idx < NUM_PIOS; idx++) {
         if (i2s_extclk_pio_program_offset[idx] < 0) continue;
         PIO pio = i2s_pio_block_from_index(idx);
         if (pio_interrupt_get(pio, AUDIO_I2S_EXTCLK_SLIP_IRQ)) {
