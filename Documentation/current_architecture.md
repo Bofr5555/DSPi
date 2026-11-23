@@ -2621,6 +2621,29 @@ is unclaimed cannot race a `dma_claim_unused_channel` consumer (PDM).
 
 ## Memory Layout
 
+> **RAM diet (2026-11-24, WP RAMDIET).** A sweep for wasted RAM (struct padding, oversized
+> types, dead fields, duplicated buffers, cold code in RAM, SDK configuration) on branch
+> `wp/RAMDIET`. Measured against bofr-main 48bba52 (K340 / Pico 2 default / RP2040):
+> `.data` 100,320 → 86,984 / 100,208 → 86,912 / 68,516 → 58,700 B; `.bss` (incl. `.bss_aligned`)
+> 291,732 → 275,444 / 290,332 → 274,612 / 116,188 → 114,172 B; the crt0 `.heap` spacer 2,048 → 0
+> (`PICO_HEAP_SIZE=0`, no allocator is linked); free RAM (Check C) 97,148 → 128,820 /
+> 98,660 → 129,724 / 58,816 → 72,696 B. The largest items: RP2350 `Filter` 72 → 36 B (unions
+> of the biquad/SVF coefficient sets and state pairs, `uint8_t filter_type`, dead `sva3`;
+> `filters` 14,688 → 6,120 B with `PEQ_ACTIVE_BANDS` 10, `xover_filters` 10,512 → 5,328 B);
+> about 7.8 KB of cold code moved to flash (SDK float/double shims without RAM callers, the
+> S/PDIF RX relock/capture path, the TinyUSB control-transfer path, the 75 ms clock servos,
+> the flash-blackout brackets, dead `DSP_TIME_CRITICAL` copies); `flash_stage` sized to the
+> largest record (6,656 / 3,584 B); zero-init USB buffers (4 KB) moved from `.data` to `.bss`;
+> notify ring entries 60 → 40 B; `pdm_ring` 2 → 1 KB; loudness tables 6,832 → 5,856 B;
+> `spdif_lookup` 16-bit; MIDI FIFOs 128/128; TinyUSB interface/endpoint maps sized to the
+> descriptors; alarm pool 8 entries; `-fno-math-errno` (drops newlib's reent block and stdio
+> table). Wire and flash formats are byte-identical. `scripts/ram_baseline.json` is refreshed;
+> `DATA_BUDGET` (102,912 / 72,704) is unchanged and could be lowered (owner decision). Stack
+> analysis (GCC `-fstack-usage` + call graph): core 0 worst case 2,808 B (RP2350) / 3,196 B
+> (RP2040) of its 4 KB bank incl. ISR nesting, core 1 564 / 700 B; nothing may be placed in
+> SCRATCH_Y. Full report: `~/.cache/dspi-build/work/wp-RAMDIET/REPORT.md` (findings table,
+> proposals, RAM-resident function table, hardware checks).
+
 > **Alink time base and S/PDIF carriage (2026-11-19).** FWTB1 (ops 9/10, the time-base trackers) adds 96 B of
 > `.data`, FWSP1 (the S/PDIF user-bit table and stampers) 416 B and FWSP2 (the S/PDIF roles, a 56-byte RAM filler)
 > 80 B: `.data` 100,320 B on the K340 and 100,208 B on the Pico 2 (68,516 B on RP2040, unchanged). That left 32 B

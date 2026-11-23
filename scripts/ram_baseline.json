@@ -1,36 +1,36 @@
 {
-  "generated": "2026-11-19",
-  "git_head": "bofr-main 4f7114c + WP FWNITS",
-  "note": "XIP build baseline refreshed by WP FWNITS after the rp2350 .data budget raise to 102912 (alink time base + S/PDIF carriage). rp2350 = the K340 image (pico2, -DDSPI_USB_MIDI=ON -DDSPI_VREG_MV=1200), rp2040 = the pico image, default options. ram_image_bytes is .data (the RAM-resident code and data copied at boot); free_ram_bytes is RAM minus vector table, .data, .bss, heap and slot rings, as check_ram_placement.py Check C computes it. The copy_to_ram baseline of 2026-07-05 (556ffc3) is kept under history.",
+  "generated": "2026-11-24",
+  "git_head": "wp/RAMDIET 008ac09 (bofr-main 48bba52 + RAMDIET)",
+  "note": "XIP build baseline refreshed by WP RAMDIET (2026-11-24): .data -13.3 KB / -9.8 KB and .bss -16.3 KB / -2.0 KB (rp2350 K340 / rp2040) from the RAM diet (Filter compaction, flash_stage and notify ring sizing, cold code to flash, SDK config: PICO_HEAP_SIZE=0 so the heap spacer is 0). rp2350 = the K340 image (pico2, -DDSPI_USB_MIDI=ON -DDSPI_VREG_MV=1200), rp2040 = the pico image, default options. ram_image_bytes is .data (the RAM-resident code and data copied at boot); free_ram_bytes is RAM minus vector table, .data, .bss (+.bss_aligned), heap and slot rings, as check_ram_placement.py Check C computes it. Earlier baselines are kept under history. The .data budgets (DATA_BUDGET) were not lowered; see the RAMDIET report.",
   "rp2040": {
-    "ram_image_bytes": 68516,
-    "bss_bytes": 116188,
-    "free_ram_bytes": 58816,
-    "flash_code_bytes": 235452,
-    "uf2_bytes": 608256,
+    "ram_image_bytes": 58700,
+    "bss_bytes": 114172,
+    "free_ram_bytes": 72696,
+    "flash_code_bytes": 242680,
+    "uf2_bytes": 603136,
     "elf_size_totals": {
-      "text": 308096,
+      "text": 303468,
       "data": 0,
-      "bss": 134812,
-      "dec": 442908
+      "bss": 132796,
+      "dec": 436264
     }
   },
   "rp2350": {
-    "ram_image_bytes": 100320,
-    "bss_bytes": 291732,
-    "free_ram_bytes": 97148,
-    "flash_code_bytes": 291048,
-    "uf2_bytes": 783872,
+    "ram_image_bytes": 86984,
+    "bss_bytes": 275444,
+    "free_ram_bytes": 128820,
+    "flash_code_bytes": 298016,
+    "uf2_bytes": 771072,
     "elf_size_totals": {
-      "text": 395524,
+      "text": 387116,
       "data": 0,
-      "bss": 326836,
-      "dec": 722360
+      "bss": 310548,
+      "dec": 697664
     },
     "pico2_default_image": {
-      "ram_image_bytes": 100208,
-      "free_ram_bytes": 98660,
-      "uf2_bytes": 770048
+      "ram_image_bytes": 86912,
+      "free_ram_bytes": 129724,
+      "uf2_bytes": 757248
     }
   },
   "history": {
@@ -42,7 +42,12 @@
         "free_ram_bytes": 10476,
         "uf2_bytes": 287744,
         "xip_ctrl_text_bytes": 34456,
-        "elf_size_totals": { "text": 147928, "data": 0, "bss": 137172, "dec": 285100 }
+        "elf_size_totals": {
+          "text": 147928,
+          "data": 0,
+          "bss": 137172,
+          "dec": 285100
+        }
       },
       "rp2350": {
         "ram_image_bytes": 147332,
@@ -50,7 +55,45 @@
         "bss_bytes": 291052,
         "free_ram_bytes": 75540,
         "uf2_bytes": 296448,
-        "elf_size_totals": { "text": 151980, "data": 0, "bss": 293372, "dec": 445352 }
+        "elf_size_totals": {
+          "text": 151980,
+          "data": 0,
+          "bss": 293372,
+          "dec": 445352
+        }
+      }
+    },
+    "2026-11-19 before RAMDIET (48bba52)": {
+      "rp2040": {
+        "ram_image_bytes": 68516,
+        "bss_bytes": 116188,
+        "free_ram_bytes": 58816,
+        "flash_code_bytes": 235452,
+        "uf2_bytes": 608256,
+        "elf_size_totals": {
+          "text": 308096,
+          "data": 0,
+          "bss": 134812,
+          "dec": 442908
+        }
+      },
+      "rp2350": {
+        "ram_image_bytes": 100320,
+        "bss_bytes": 291732,
+        "free_ram_bytes": 97148,
+        "flash_code_bytes": 291048,
+        "uf2_bytes": 783872,
+        "elf_size_totals": {
+          "text": 395524,
+          "data": 0,
+          "bss": 326836,
+          "dec": 722360
+        }
+      },
+      "rp2350_pico2_default_image": {
+        "ram_image_bytes": 100208,
+        "free_ram_bytes": 98660,
+        "uf2_bytes": 770048
       }
     }
   }
