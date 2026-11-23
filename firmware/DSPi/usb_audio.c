@@ -128,8 +128,10 @@ volatile uint16_t preset_delete_mask = 0;  // Bitmask of slots pending delete
 volatile bool factory_reset_pending = false;
 
 // SPSC ring buffer: USB audio ISR pushes raw packets, main loop consumes
-// and runs the DSP pipeline.  Placed in RAM for flash-operation safety.
-static usb_audio_ring_t __not_in_flash("audio_ring") audio_ring;
+// and runs the DSP pipeline.  Zero-initialised data lives in RAM (.bss) in
+// any case; the former __not_in_flash() tag only moved it into .data, where
+// it was copied from flash at boot and counted against the RAM-code budget.
+static usb_audio_ring_t audio_ring;
 
 // USB packet arrival timestamp for gap detection.  File-scope (not function-
 // local) so it can be reset to 0 on stream lifecycle transitions in
@@ -866,11 +868,12 @@ Core1Mode derive_core1_mode(void) {
 // patching vendored SDK code.
 // ----------------------------------------------------------------------------
 
-// Endpoint buffers.  Must live in RAM; reused across every transfer.
+// Endpoint buffers.  Reused across every transfer; .bss is RAM, so no
+// __not_in_flash() tag is needed (see audio_ring above).
 // Audio data OUT: sized for worst-case (24-bit 96 kHz + 1 jitter sample).
 // Feedback IN: 4 bytes (actual payload 3, DCD requires 4-byte iso alloc).
-static uint8_t __attribute__((aligned(4))) __not_in_flash("audio_scratch") ep_out_buf[AUDIO_EP_MAX_PKT];
-static uint8_t __attribute__((aligned(4))) __not_in_flash("audio_scratch") ep_fb_buf[4];
+static uint8_t __attribute__((aligned(4))) ep_out_buf[AUDIO_EP_MAX_PKT];
+static uint8_t __attribute__((aligned(4))) ep_fb_buf[4];
 
 // Control request scratch for SET_CUR data stage (1-3 bytes payload).
 static uint8_t uac1_ctrl_buf[8];
@@ -891,8 +894,8 @@ static struct {
 } uac1 = { .vendor_itf = 0xFF };
 
 // Stable TX buffer for the notification EP — DCD may DMA from it until
-// xfer_cb fires. Placed in RAM for flash-operation safety.
-static uint8_t __attribute__((aligned(4))) __not_in_flash("notify_buf") notify_buf[NOTIFY_EP_MAX_PKT];
+// xfer_cb fires.  .bss (RAM); see audio_ring above.
+static uint8_t __attribute__((aligned(4))) notify_buf[NOTIFY_EP_MAX_PKT];
 
 // usb_notify_drain is forward-declared near the other notification state at
 // the top of this file so update_master_volume() can reach it.
