@@ -164,8 +164,9 @@ SECTIONS
         *pico_float/float_aeabi_rp2040.S.o(.time_critical.__wrap_tanf
             .time_critical.__wrap_cosf .time_critical.__wrap_sinf .time_critical.__wrap_sqrtf
             .time_critical.__wrap___aeabi_fcmpun .time_critical.__wrap___aeabi_f2ulz)
-        *pico_double/double_aeabi_rp2040.S.o(.time_critical.__wrap___aeabi_d2iz
-            .time_critical.__wrap___aeabi_i2d .time_critical.__wrap___aeabi_d2uiz
+        /* d2iz stays in RAM: spdif_rx_dma_irq_handler converts the measured
+           rate with (int)(samp_freq_actual + 0.5) on every block (RFW F1). */
+        *pico_double/double_aeabi_rp2040.S.o(.time_critical.__wrap___aeabi_i2d .time_critical.__wrap___aeabi_d2uiz
             .time_critical.__wrap___aeabi_ul2d .time_critical.__wrap___aeabi_d2ulz
             .time_critical.__wrap___aeabi_dcmpeq .time_critical.__wrap___aeabi_dcmple
             .time_critical.__wrap___aeabi_dcmpge .time_critical.__wrap___aeabi_dcmpgt)

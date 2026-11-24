@@ -255,6 +255,8 @@ RP2040_EXTRA = [
     ("__wrap___aeabi_fdiv", False),
     ("__wrap___aeabi_f2iz", False),
     ("__wrap___aeabi_i2f", False),
+    # RFW F1: the S/PDIF RX DMA ISR rounds the measured rate per block.
+    ("__wrap___aeabi_d2iz", False),
     ("__wrap___aeabi_idiv", False),
     ("__wrap___aeabi_idivmod", False),
     ("__wrap___aeabi_uidiv", False),
